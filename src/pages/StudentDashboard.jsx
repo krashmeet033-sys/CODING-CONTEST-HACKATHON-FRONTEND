@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   ExternalLink,
   ShieldAlert,
+  ArrowRight,
+  Clock,
+  Layers,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -51,7 +54,13 @@ export const StudentDashboard = () => {
       setLoading(true);
       setError('');
       const res = await axiosClient.get('/events');
-      setEvents(res.data?.events || []);
+      const fetchedEvents = res.data?.events || [];
+      setEvents(fetchedEvents);
+
+      // Pre-check registration status across events
+      fetchedEvents.forEach((ev) => {
+        fetchTeamsForEvent(ev._id);
+      });
     } catch (err) {
       setError(err.message || 'Failed to fetch competitions');
     } finally {
@@ -143,26 +152,28 @@ export const StudentDashboard = () => {
     }
   };
 
+  const enrolledEvents = events.filter((ev) => eventTeams[ev._id]?.userTeamId);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Badge variant="student" dot>
+          <div className="flex items-center gap-2 mb-1.5">
+            <Badge variant="student" dot size="sm">
               Student Portal
             </Badge>
-            <span className="text-xs text-slate-400">Welcome, <strong>{user?.name}</strong></span>
+            <span className="text-xs text-slate-400">Welcome, <strong className="text-slate-200">{user?.name}</strong></span>
           </div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             Student Contest Dashboard
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Manage your contest registrations, assemble teams, and join active squads
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Manage your contest enrollments, assemble squads, and participate in collegiate hackathons.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <Badge variant="neutral" size="md">
             {events.length} Hackathon{events.length !== 1 ? 's' : ''} Listed
           </Badge>
@@ -176,7 +187,6 @@ export const StudentDashboard = () => {
           title="Success"
           message={successMsg}
           onClose={() => setSuccessMsg('')}
-          className="mb-6"
         />
       )}
 
@@ -186,243 +196,261 @@ export const StudentDashboard = () => {
           title="Notice"
           message={error}
           onClose={() => setError('')}
-          className="mb-6"
         />
       )}
 
+      {/* Quick Summary Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+        <Card className="p-5">
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+            My Enrolled Contests
+          </div>
+          <div className="text-3xl font-black text-indigo-400">
+            {enrolledEvents.length}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">Active team registrations</div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+            Available Contests
+          </div>
+          <div className="text-3xl font-black text-white">
+            {events.length}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">Open for participation</div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+            Team Rule Status
+          </div>
+          <div className="text-lg font-bold text-emerald-400">
+            Compliant
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">Max 1 team per competition</div>
+        </Card>
+      </div>
+
       {/* Main Events List */}
       {loading ? (
-        <LoadingSpinner message="Loading hackathons and team data..." />
+        <LoadingSpinner message="Querying hackathons and squads from backend..." />
       ) : events.length === 0 ? (
         <EmptyState
           icon={Calendar}
           title="No hackathons published yet"
-          description="Check back soon for new competitions from organizers."
+          description="Check back soon for new competitions from faculty organizers."
         />
       ) : (
         <div className="space-y-6">
-          {events.map((event) => {
-            const isExpanded = expandedEventId === event._id;
-            const teamsData = eventTeams[event._id];
-            const isTeamsLoading = teamsLoading[event._id];
-            const userTeamId = teamsData?.userTeamId;
+          <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-indigo-400" />
+              Available Competitions & Squad Rosters
+            </h2>
+          </div>
 
-            return (
-              <Card
-                key={event._id}
-                glow={isExpanded}
-                className="transition-all duration-300"
-              >
-                {/* Event Summary Row */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-xl font-bold text-white leading-snug">
-                        {event.name}
-                      </h2>
-                      {userTeamId && (
-                        <Badge variant="open" dot size="sm">
-                          Enrolled
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                        Max Team Size: <strong>{event.maxTeamSize}</strong>
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Organizer:{' '}
-                        <strong className="text-slate-300">
-                          {event.organizer?.name || 'Academic Organizer'}
-                        </strong>
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Created: {new Date(event.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
+          <div className="space-y-4">
+            {events.map((event) => {
+              const isExpanded = expandedEventId === event._id;
+              const teamsData = eventTeams[event._id];
+              const isTeamsLoading = teamsLoading[event._id];
+              const userTeamId = teamsData?.userTeamId;
+              const teamsList = teamsData?.teams || [];
 
-                  <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-                    <Link to={`/events/${event._id}`}>
-                      <Button variant="ghost" size="sm" icon={ExternalLink}>
-                        Full Details
-                      </Button>
-                    </Link>
+              return (
+                <Card
+                  key={event._id}
+                  glow={isExpanded || !!userTeamId}
+                  className={`p-6 transition-all duration-200 ${
+                    userTeamId ? 'border-indigo-600/60 ring-1 ring-indigo-500/20' : 'border-slate-800'
+                  }`}
+                >
+                  {/* Event Summary Row */}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold text-white leading-snug">
+                          {event.name}
+                        </h3>
+                        {userTeamId && (
+                          <Badge variant="open" dot size="sm">
+                            Enrolled
+                          </Badge>
+                        )}
+                      </div>
 
-                    <Button
-                      variant={isExpanded ? 'secondary' : 'outline'}
-                      size="sm"
-                      icon={isExpanded ? ChevronUp : ChevronDown}
-                      onClick={() => toggleEventExpansion(event._id)}
-                    >
-                      {isExpanded ? 'Hide Teams' : 'Browse Teams'}
-                    </Button>
-
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={PlusCircle}
-                      disabled={!!userTeamId}
-                      onClick={() => handleOpenCreateModal(event)}
-                      title={userTeamId ? 'You are already in a team for this event' : ''}
-                    >
-                      Create Team
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Expanded Teams Drawer */}
-                {isExpanded && (
-                  <div className="mt-6 pt-6 border-t border-slate-800">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-                        <Users className="w-4 h-4 text-indigo-400" />
-                        Available Teams in this Hackathon
-                      </h3>
-                      {userTeamId && (
-                        <span className="text-xs text-emerald-400 font-medium flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          You are registered on a squad
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                          Max Team Size: <strong>{event.maxTeamSize}</strong>
                         </span>
-                      )}
+                        <span>•</span>
+                        <span>
+                          Organizer: <strong className="text-slate-300">{event.organizer?.name || 'Prof. Jenkins'}</strong>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          Created: {new Date(event.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
                     </div>
 
-                    {isTeamsLoading ? (
-                      <LoadingSpinner size="sm" message="Loading squads..." />
-                    ) : !teamsData || teamsData.teams.length === 0 ? (
-                      <div className="p-8 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-center">
-                        <p className="text-sm text-slate-300 font-medium mb-1">
-                          No teams formed yet for this event!
-                        </p>
-                        <p className="text-xs text-slate-400 mb-4">
-                          Be the team leader and create the first squad.
-                        </p>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          icon={PlusCircle}
-                          onClick={() => handleOpenCreateModal(event)}
-                        >
-                          Create Team #1
+                    <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                      <Link to={`/events/${event._id}`}>
+                        <Button variant="ghost" size="sm" icon={ExternalLink}>
+                          Details
                         </Button>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {teamsData.teams.map((team) => {
-                          const isUserInThisTeam = userTeamId === team.id;
-                          const isTeamFull = team.isFull;
+                      </Link>
 
-                          return (
-                            <div
-                              key={team.id}
-                              className={`p-4 rounded-xl border transition-all ${
-                                isUserInThisTeam
-                                  ? 'bg-indigo-950/40 border-indigo-500/60 ring-1 ring-indigo-500/30'
-                                  : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2 mb-2">
-                                <h4 className="text-sm font-bold text-white truncate max-w-[150px]">
-                                  {team.name}
-                                </h4>
-                                {isUserInThisTeam ? (
-                                  <Badge variant="open" dot size="sm">
-                                    Your Team
-                                  </Badge>
-                                ) : isTeamFull ? (
-                                  <Badge variant="full" size="sm">
-                                    Full
-                                  </Badge>
-                                ) : (
-                                  <Badge variant="info" size="sm">
-                                    {team.availableCapacity} Slot{team.availableCapacity !== 1 ? 's' : ''} Left
-                                  </Badge>
-                                )}
-                              </div>
+                      <Button
+                        variant={isExpanded ? 'secondary' : 'outline'}
+                        size="sm"
+                        icon={isExpanded ? ChevronUp : ChevronDown}
+                        onClick={() => toggleEventExpansion(event._id)}
+                      >
+                        {isExpanded ? 'Hide Squads' : 'Browse Squads'}
+                      </Button>
 
-                              <div className="text-xs text-slate-400 mb-3">
-                                Creator: <span className="text-slate-300 font-medium">{team.creatorName}</span>
-                              </div>
-
-                              {/* Capacity Bar */}
-                              <div className="space-y-1 mb-4">
-                                <div className="flex justify-between text-[11px] text-slate-400">
-                                  <span>Roster Capacity</span>
-                                  <span>
-                                    {team.memberCount} / {team.maxTeamSize}
-                                  </span>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                                  <div
-                                    className={`h-full transition-all duration-300 ${
-                                      isTeamFull
-                                        ? 'bg-rose-500'
-                                        : 'bg-gradient-to-r from-indigo-500 to-emerald-400'
-                                    }`}
-                                    style={{
-                                      width: `${Math.min(
-                                        100,
-                                        (team.memberCount / team.maxTeamSize) * 100
-                                      )}%`,
-                                    }}
-                                  />
-                                </div>
-                              </div>
-
-                              {/* Action Button */}
-                              {isUserInThisTeam ? (
-                                <div className="w-full py-1.5 px-3 rounded-lg bg-indigo-900/40 border border-indigo-700/40 text-center text-xs font-semibold text-indigo-300 flex items-center justify-center gap-1.5">
-                                  <UserCheck className="w-4 h-4" />
-                                  <span>Registered Member</span>
-                                </div>
-                              ) : (
-                                <Button
-                                  variant={isTeamFull ? 'outline' : 'primary'}
-                                  size="sm"
-                                  className="w-full text-xs"
-                                  disabled={isTeamFull || !!userTeamId}
-                                  isLoading={joiningTeamId === team.id}
-                                  onClick={() =>
-                                    handleJoinTeam(team.id, event._id, team.name)
-                                  }
-                                >
-                                  {isTeamFull
-                                    ? 'Team Full'
-                                    : userTeamId
-                                    ? 'Already in a Team'
-                                    : 'Join Team'}
-                                </Button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon={PlusCircle}
+                        disabled={!!userTeamId}
+                        onClick={() => handleOpenCreateModal(event)}
+                        title={userTeamId ? 'You already belong to a team for this event' : ''}
+                      >
+                        {userTeamId ? 'Enrolled' : 'Create Team'}
+                      </Button>
+                    </div>
                   </div>
-                )}
-              </Card>
-            );
-          })}
+
+                  {/* Expanded Teams Drawer */}
+                  {isExpanded && (
+                    <div className="mt-6 pt-6 border-t border-slate-800 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                          <Users className="w-4 h-4 text-indigo-400" />
+                          Squads in this Hackathon ({teamsList.length})
+                        </h4>
+                        {userTeamId && (
+                          <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            You are enrolled on a squad
+                          </span>
+                        )}
+                      </div>
+
+                      {isTeamsLoading ? (
+                        <LoadingSpinner size="sm" message="Loading squads..." />
+                      ) : teamsList.length === 0 ? (
+                        <div className="p-6 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-center">
+                          <p className="text-xs text-slate-300 font-medium mb-1">
+                            No squads formed yet for this event!
+                          </p>
+                          <p className="text-[11px] text-slate-400 mb-3">
+                            Step up as squad leader and form the first team.
+                          </p>
+                          {!userTeamId && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon={PlusCircle}
+                              onClick={() => handleOpenCreateModal(event)}
+                            >
+                              Create Team
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {teamsList.map((team) => {
+                            const isUserInThisTeam = userTeamId === team.id || userTeamId === team._id;
+                            const isFull = team.isFull || team.memberCount >= team.maxTeamSize;
+
+                            return (
+                              <div
+                                key={team.id || team._id}
+                                className={`p-4 rounded-xl border transition-all ${
+                                  isUserInThisTeam
+                                    ? 'bg-indigo-950/40 border-indigo-500/80 ring-1 ring-indigo-500/30'
+                                    : 'bg-slate-950/60 border-slate-800/80'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1 mb-2">
+                                  <span className="text-xs font-bold text-white truncate">
+                                    {team.name}
+                                  </span>
+                                  {isUserInThisTeam ? (
+                                    <Badge variant="student" size="sm" dot>
+                                      Yours
+                                    </Badge>
+                                  ) : isFull ? (
+                                    <Badge variant="danger" size="sm">
+                                      Full
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="open" size="sm">
+                                      {team.availableCapacity} left
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <div className="text-[11px] text-slate-400 mb-3">
+                                  Leader: <strong className="text-slate-200">{team.creatorName}</strong>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-2 border-t border-slate-800/60 text-xs">
+                                  <span className="text-[10px] text-slate-400">
+                                    {team.memberCount} / {team.maxTeamSize} Members
+                                  </span>
+
+                                  {isUserInThisTeam ? (
+                                    <span className="text-emerald-400 text-xs font-semibold flex items-center gap-1">
+                                      <CheckCircle2 className="w-3.5 h-3.5" /> Enrolled
+                                    </span>
+                                  ) : (
+                                    <Button
+                                      variant="primary"
+                                      size="sm"
+                                      disabled={isFull || !!userTeamId || joiningTeamId === team.id}
+                                      isLoading={joiningTeamId === team.id}
+                                      onClick={() => handleJoinTeam(team.id || team._id, event._id, team.name)}
+                                    >
+                                      {isFull ? 'Full' : userTeamId ? 'In Team' : 'Join'}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* Modal: Create Team */}
+      {/* Create Team Modal */}
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        title={`Create Team for ${activeEventForTeam?.name || 'Event'}`}
+        title={`Assemble Squad for "${activeEventForTeam?.name}"`}
+        size="md"
       >
         <form onSubmit={handleCreateTeamSubmit} className="space-y-4">
           <p className="text-xs text-slate-400 leading-relaxed">
-            As creator, you will automatically be registered as <strong>Member #1</strong>.
-            The maximum team limit for this competition is <strong>{activeEventForTeam?.maxTeamSize}</strong> members.
+            You will become the squad leader and Member #1. Maximum team size for this event is{' '}
+            <strong className="text-slate-200">{activeEventForTeam?.maxTeamSize} members</strong>.
           </p>
 
           {createTeamError && (
             <Alert
               type="error"
+              title="Team Creation Error"
               message={createTeamError}
               onClose={() => setCreateTeamError('')}
             />
@@ -430,36 +458,38 @@ export const StudentDashboard = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-              Team Name
+              Squad / Team Name
             </label>
             <input
               type="text"
               required
-              autoFocus
               value={newTeamName}
-              onChange={(e) => setNewTeamName(e.target.value)}
-              placeholder="e.g. Code Ninjas, ByteBusters"
+              onChange={(e) => {
+                setNewTeamName(e.target.value);
+                if (createTeamError) setCreateTeamError('');
+              }}
+              placeholder="e.g. CodeForge 2026"
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
             <Button
+              type="button"
               variant="outline"
               size="md"
-              type="button"
               onClick={() => setIsCreateModalOpen(false)}
             >
               Cancel
             </Button>
             <Button
+              type="submit"
               variant="primary"
               size="md"
-              type="submit"
               isLoading={createTeamLoading}
               icon={PlusCircle}
             >
-              Create Team & Join
+              Confirm & Form Squad
             </Button>
           </div>
         </form>
