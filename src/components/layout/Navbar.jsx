@@ -18,7 +18,7 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 
 export const Navbar = () => {
-  const { user, isAuthenticated, isOrganizer, isStudent, logout } = useAuth();
+  const { user, isAuthenticated, isOrganizer, isStudent, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -76,6 +76,13 @@ export const Navbar = () => {
                 Organizer Portal
               </NavLink>
             )}
+
+            {isAuthenticated && isAdmin && (
+              <NavLink to="/admin/dashboard" className={navLinkClass}>
+                <Shield className="w-4 h-4 text-rose-400" />
+                Admin Console
+              </NavLink>
+            )}
           </nav>
 
           {/* User Status & Action Buttons */}
@@ -94,7 +101,7 @@ export const Navbar = () => {
                       {user?.name}
                     </span>
                     <Badge
-                      variant={isOrganizer ? 'organizer' : 'student'}
+                      variant={isAdmin ? 'admin' : isOrganizer ? 'organizer' : 'student'}
                       size="sm"
                       className="text-[10px] py-0 px-1.5"
                     >
@@ -184,6 +191,17 @@ export const Navbar = () => {
             >
               <Shield className="w-4 h-4 text-amber-400" />
               Organizer Portal
+            </NavLink>
+          )}
+
+          {isAuthenticated && isAdmin && (
+            <NavLink
+              to="/admin/dashboard"
+              onClick={() => setMobileMenuOpen(false)}
+              className={navLinkClass}
+            >
+              <Shield className="w-4 h-4 text-rose-400" />
+              Admin Console
             </NavLink>
           )}
 

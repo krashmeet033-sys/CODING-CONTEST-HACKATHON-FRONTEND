@@ -9,6 +9,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import StudentDashboard from './pages/StudentDashboard';
 import OrganizerDashboard from './pages/OrganizerDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import Profile from './pages/Profile';
 import NotFound from './pages/NotFound';
 
@@ -65,6 +66,16 @@ function App() {
           element={
             <ProtectedRoute requiredRole="organizer">
               <OrganizerDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin Role Protected Routes */}
+        <Route
+          path="/admin/dashboard"
+          element={
+            <ProtectedRoute requiredRole="admin">
+              <AdminDashboard />
             </ProtectedRoute>
           }
         />

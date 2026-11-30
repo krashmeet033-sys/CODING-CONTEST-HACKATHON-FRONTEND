@@ -3,6 +3,8 @@ import React from 'react';
 const badgeStyles = {
   student: 'bg-indigo-950/80 text-indigo-300 border-indigo-700/50',
   organizer: 'bg-amber-950/80 text-amber-300 border-amber-700/50',
+  admin: 'bg-rose-950/80 text-rose-300 border-rose-700/50',
+  danger: 'bg-rose-950/80 text-rose-300 border-rose-700/50',
   open: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50',
   full: 'bg-rose-950/80 text-rose-300 border-rose-700/50',
   info: 'bg-sky-950/80 text-sky-300 border-sky-700/50',

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus, User, Mail, Lock, ArrowRight, Terminal, Eye, EyeOff, Check, X } from 'lucide-react';
+import { UserPlus, User, Mail, Lock, ArrowRight, Terminal, Eye, EyeOff, Check, X, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -23,13 +23,17 @@ export const Register = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isDuplicate, setIsDuplicate] = useState(false);
 
   const handleChange = (e) => {
     setFormData((prev) => ({
       ...prev,
       [e.target.name]: e.target.value,
     }));
-    if (error) setError('');
+    if (error) {
+      setError('');
+      setIsDuplicate(false);
+    }
   };
 
   const isPasswordLongEnough = formData.password.length >= 6;
@@ -59,6 +63,8 @@ export const Register = () => {
     try {
       setLoading(true);
       setError('');
+      setIsDuplicate(false);
+
       const res = await axiosClient.post('/auth/register', {
         name: cleanName,
         email: cleanEmail,
@@ -66,15 +72,24 @@ export const Register = () => {
       });
 
       const { token, user } = res.data;
+      if (!token || !user) {
+        throw new Error('Registration completed but server returned invalid user payload.');
+      }
+
       login(token, user);
       navigate('/student/dashboard', { replace: true });
     } catch (err) {
       console.error('Registration error:', err);
-      const serverMsg = err.response?.data?.message || err.message;
+      const serverMsg =
+        err.data?.message ||
+        err.response?.data?.message ||
+        err.message ||
+        'Registration failed. Please check information.';
+
+      setError(serverMsg);
+
       if (serverMsg.includes('already exists')) {
-        setError('An account with this email already exists. Please sign in instead.');
-      } else {
-        setError(serverMsg || 'Registration failed. Please check your information and try again.');
+        setIsDuplicate(true);
       }
     } finally {
       setLoading(false);
@@ -82,9 +97,9 @@ export const Register = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto my-12 px-4">
+    <div className="max-w-md mx-auto my-10 px-4">
       <Card glow className="p-6 sm:p-8 border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6">
           <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 text-white flex items-center justify-center mx-auto mb-3 shadow-lg shadow-indigo-500/25">
             <Terminal className="w-6 h-6" />
           </div>
@@ -95,13 +110,26 @@ export const Register = () => {
         </div>
 
         {error && (
-          <Alert
-            type="error"
-            title="Registration Error"
-            message={error}
-            onClose={() => setError('')}
-            className="mb-6"
-          />
+          <div className="mb-6 space-y-2">
+            <Alert
+              type="error"
+              title="Registration Notice"
+              message={error}
+              onClose={() => setError('')}
+            />
+
+            {isDuplicate && (
+              <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-800/60 flex items-center justify-between text-xs text-indigo-300">
+                <span>Already have an account?</span>
+                <Link
+                  to="/login"
+                  className="font-semibold text-white underline underline-offset-2 ml-2 hover:text-indigo-200"
+                >
+                  Sign In Here →
+                </Link>
+              </div>
+            )}
+          </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -137,7 +165,7 @@ export const Register = () => {
                 autoComplete="email"
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="student@university.edu"
+                placeholder="e.g. krashmeet033@gmail.com"
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
               />
             </div>
@@ -162,7 +190,7 @@ export const Register = () => {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors focus:outline-none"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors focus:outline-none cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -172,7 +200,7 @@ export const Register = () => {
               <div className="flex items-center gap-1.5 mt-1.5 text-[11px]">
                 {isPasswordLongEnough ? (
                   <span className="text-emerald-400 flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Minimum 6 characters
+                    <Check className="w-3 h-3" /> Minimum 6 characters met
                   </span>
                 ) : (
                   <span className="text-amber-400 flex items-center gap-1">
@@ -202,7 +230,7 @@ export const Register = () => {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors focus:outline-none"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors focus:outline-none cursor-pointer"
                 aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
               >
                 {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -224,7 +252,8 @@ export const Register = () => {
           </div>
 
           <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-800 text-[11px] text-slate-400">
-            By registering, your account will have <strong className="text-indigo-400">Student</strong> privileges to browse hackathons, create teams, and register for collegiate contests.
+            <strong>Security policy:</strong> Public registrations are granted{' '}
+            <span className="text-indigo-400 font-semibold">Student</span> privileges. Faculty organizer privileges are assigned exclusively through administrator verification.
           </div>
 
           <Button
@@ -235,7 +264,7 @@ export const Register = () => {
             icon={ArrowRight}
             className="w-full mt-2 shadow-lg shadow-indigo-600/20"
           >
-            Create My Account
+            Create Student Account
           </Button>
         </form>
 

@@ -20,7 +20,7 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 
 export const Profile = () => {
-  const { user, isOrganizer, isStudent, logout } = useAuth();
+  const { user, isOrganizer, isStudent, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -117,7 +117,19 @@ export const Profile = () => {
               Role Permissions
             </h3>
             <ul className="space-y-2.5 text-xs text-slate-300">
-              {isOrganizer ? (
+              {isAdmin ? (
+                <>
+                  <li className="flex items-center gap-2 text-rose-400">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Root Admin Console access
+                  </li>
+                  <li className="flex items-center gap-2 text-rose-400">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Promote & assign system roles
+                  </li>
+                  <li className="flex items-center gap-2 text-rose-400">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Full governance authority
+                  </li>
+                </>
+              ) : isOrganizer ? (
                 <>
                   <li className="flex items-center gap-2 text-emerald-400">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Full Contest CRUD authority
