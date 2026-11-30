@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
+import axiosClient from '../api/axiosClient';
 
 export const Profile = () => {
   const { user, isOrganizer, isStudent, isAdmin, logout } = useAuth();
@@ -105,7 +106,9 @@ export const Profile = () => {
               <Server className="w-4 h-4 text-indigo-400" />
               Connected Backend:
             </span>
-            <span className="font-mono text-indigo-200">http://localhost:5000/api</span>
+            <span className="font-mono text-indigo-200 truncate max-w-[280px]">
+              {axiosClient.defaults.baseURL || '/api'}
+            </span>
           </div>
         </Card>
 

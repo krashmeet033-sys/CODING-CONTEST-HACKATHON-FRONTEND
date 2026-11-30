@@ -1,14 +1,30 @@
 import axios from 'axios';
 
-// Resolve API base URL from Vite environment variable VITE_API_URL, fallback to /api
-const baseURL = import.meta.env.VITE_API_URL || '/api';
+// Helper to sanitize base URL (strip trailing slashes)
+const sanitizeURL = (url) => (url ? String(url).trim().replace(/\/+$/, '') : '');
+
+// Resolve API base URL:
+// 1. Explicit VITE_API_URL environment variable
+// 2. In production builds: deployed production backend https://node-js-final-project-one.vercel.app/api
+// 3. In local development: Vite proxy fallback /api
+const getResolvedBaseURL = () => {
+  if (import.meta.env.VITE_API_URL) {
+    return sanitizeURL(import.meta.env.VITE_API_URL);
+  }
+  if (import.meta.env.PROD) {
+    return 'https://node-js-final-project-one.vercel.app/api';
+  }
+  return '/api';
+};
+
+const baseURL = getResolvedBaseURL();
 
 const axiosClient = axios.create({
   baseURL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 12000,
+  timeout: 15000,
 });
 
 // Request interceptor: Attach JWT token if present
