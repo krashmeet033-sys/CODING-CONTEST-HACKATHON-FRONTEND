@@ -14,6 +14,16 @@ import {
   Shield,
   AlertCircle,
   Layers,
+  Globe,
+  MapPin,
+  Tag,
+  Award,
+  ExternalLink,
+  GitBranch,
+  BookOpen,
+  Medal,
+  Flame,
+  FileCode,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -30,10 +40,13 @@ export const EventDetail = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated, isStudent } = useAuth();
 
+  const [activeTab, setActiveTab] = useState('squads'); // 'squads' | 'leaderboard'
   const [event, setEvent] = useState(null);
   const [teamsData, setTeamsData] = useState(null);
+  const [leaderboardData, setLeaderboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [teamsLoading, setTeamsLoading] = useState(false);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -73,11 +86,25 @@ export const EventDetail = () => {
     }
   };
 
+  // Load Leaderboard
+  const fetchLeaderboard = async () => {
+    try {
+      setLeaderboardLoading(true);
+      const res = await axiosClient.get(`/judging/leaderboard/${id}`);
+      setLeaderboardData(res.data);
+    } catch (err) {
+      console.error('Error fetching leaderboard:', err);
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchEventDetails();
     if (isAuthenticated) {
       fetchTeams();
     }
+    fetchLeaderboard();
   }, [id, isAuthenticated]);
 
   // Create Team Submission
@@ -131,6 +158,48 @@ export const EventDetail = () => {
     }
   };
 
+  const getFormatIcon = (format) => {
+    switch (format) {
+      case 'offline':
+        return <MapPin className="w-3.5 h-3.5 text-emerald-400" />;
+      case 'hybrid':
+        return <Layers className="w-3.5 h-3.5 text-purple-400" />;
+      default:
+        return <Globe className="w-3.5 h-3.5 text-sky-400" />;
+    }
+  };
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case 'live':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-950/80 text-rose-300 border border-rose-700/50">
+            <span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse" />
+            Competition Live
+          </span>
+        );
+      case 'upcoming':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-950/80 text-amber-300 border border-amber-700/50">
+            Upcoming
+          </span>
+        );
+      case 'completed':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+            Concluded
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-700/50">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            Registration Open
+          </span>
+        );
+    }
+  };
+
   if (loading) {
     return <LoadingSpinner fullScreen message="Loading contest details..." />;
   }
@@ -150,6 +219,9 @@ export const EventDetail = () => {
 
   const userTeamId = teamsData?.userTeamId;
   const teamsList = teamsData?.teams || [];
+  const leaderboardList = leaderboardData?.leaderboard || [];
+  const format = event?.format || 'online';
+  const tracks = Array.isArray(event?.tracks) ? event.tracks : [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
@@ -179,13 +251,16 @@ export const EventDetail = () => {
       )}
 
       {/* Contest Overview Hero Banner */}
-      <Card glow className="p-6 sm:p-8 bg-slate-900/90 border-slate-800">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3">
+      <Card glow className="p-6 sm:p-8 bg-slate-900/90 border-slate-800 space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+          <div className="space-y-4 flex-1">
+            {/* Top Badges */}
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="open" dot size="sm">
-                Registration Active
-              </Badge>
+              {getStatusBadge(event?.status)}
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-slate-950/80 text-slate-300 border border-slate-800 capitalize">
+                {getFormatIcon(format)}
+                {format} Format
+              </span>
               <Badge variant="neutral" size="sm">
                 Case Study 161
               </Badge>
@@ -196,200 +271,488 @@ export const EventDetail = () => {
               )}
             </div>
 
+            {/* Event Name */}
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">
               {event?.name}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+            {/* Key Parameters */}
+            <div className="flex flex-wrap items-center gap-y-2 gap-x-5 text-xs text-slate-300">
+              {event?.prizePool && (
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-950/40 border border-amber-800/40 text-amber-300 font-bold">
+                  <Trophy className="w-4 h-4 text-amber-400" />
+                  Prize Pool: {event.prizePool}
+                </div>
+              )}
               <span className="flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-indigo-400" />
-                Max Team Size: <strong className="text-slate-200">{event?.maxTeamSize} Members</strong>
+                Max Team Size: <strong className="text-white">{event?.maxTeamSize} Coders</strong>
               </span>
               <span>•</span>
               <span className="flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-amber-400" />
-                Organizer: <strong className="text-slate-200">{event?.organizer?.name || 'Prof. Jenkins'}</strong>
+                Organizer: <strong className="text-white">{event?.organizer?.name || 'Academic Faculty'}</strong>
               </span>
               <span>•</span>
-              <span className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
-                Published: <strong className="text-slate-200">{new Date(event?.createdAt).toLocaleDateString()}</strong>
-              </span>
+              {event?.registrationDeadline && (
+                <span className="flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-rose-400" />
+                  Deadline: <strong className="text-white">{new Date(event.registrationDeadline).toLocaleDateString()}</strong>
+                </span>
+              )}
             </div>
+
+            {/* Schedule Timeline Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <span className="text-slate-400 block text-[11px] mb-0.5">Registration Closes</span>
+                <span className="font-semibold text-slate-200">
+                  {event?.registrationDeadline ? new Date(event.registrationDeadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Open'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <span className="text-slate-400 block text-[11px] mb-0.5">Hackathon Begins</span>
+                <span className="font-semibold text-slate-200">
+                  {event?.startDate ? new Date(event.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <span className="text-slate-400 block text-[11px] mb-0.5">Final Submissions Due</span>
+                <span className="font-semibold text-slate-200">
+                  {event?.endDate ? new Date(event.endDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA'}
+                </span>
+              </div>
+            </div>
+
+            {/* Tracks Pills */}
+            {tracks.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <span className="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-indigo-400" />
+                  Competition Tracks:
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {tracks.map((track, i) => (
+                    <span
+                      key={i}
+                      className="px-3 py-1 rounded-lg text-xs font-medium bg-indigo-950/40 text-indigo-300 border border-indigo-800/40"
+                    >
+                      {track}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          {/* Action CTAs */}
+          <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0 lg:w-64">
             {isAuthenticated && isStudent ? (
-              <Button
-                variant="primary"
-                size="md"
-                icon={PlusCircle}
-                disabled={!!userTeamId}
-                onClick={() => {
-                  setCreateTeamError('');
-                  setNewTeamName('');
-                  setIsCreateModalOpen(true);
-                }}
-                className="shadow-lg shadow-indigo-600/20"
-              >
-                {userTeamId ? 'Already Enrolled' : 'Create New Team'}
-              </Button>
+              <>
+                <Button
+                  variant="primary"
+                  size="md"
+                  icon={PlusCircle}
+                  disabled={!!userTeamId}
+                  onClick={() => {
+                    setCreateTeamError('');
+                    setNewTeamName('');
+                    setIsCreateModalOpen(true);
+                  }}
+                  className="w-full shadow-lg shadow-indigo-600/20"
+                >
+                  {userTeamId ? 'Already Enrolled' : 'Create New Squad'}
+                </Button>
+
+                {userTeamId && (
+                  <Link to="/student" className="w-full">
+                    <Button variant="secondary" size="md" icon={FileCode} className="w-full">
+                      Submit Deliverables
+                    </Button>
+                  </Link>
+                )}
+              </>
             ) : !isAuthenticated ? (
-              <Link to="/login">
-                <Button variant="primary" size="md">
-                  Sign In to Join Contest
+              <Link to="/login" className="w-full">
+                <Button variant="primary" size="md" className="w-full">
+                  Sign In to Register
                 </Button>
               </Link>
             ) : null}
           </div>
         </div>
-      </Card>
 
-      {/* Roster & Squads Section */}
-      <section className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div>
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <Users className="w-5 h-5 text-indigo-400" />
-              Contest Squads & Available Spots
-            </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Teams registered for this competition. Students may join any team with open capacity.
+        {/* Problem Statement & Themes Callout */}
+        {event?.themes && (
+          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+            <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+              Theme & Problem Statement
+            </span>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              {event.themes}
             </p>
           </div>
+        )}
+      </Card>
 
-          <div className="flex items-center gap-3">
+      {/* Dual Tab Switcher */}
+      <div className="flex items-center gap-3 border-b border-slate-800 pb-2">
+        <button
+          onClick={() => setActiveTab('squads')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'squads'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>Contest Squads & Roster</span>
+          <span className="text-xs px-2 py-0.5 rounded-full bg-slate-950/60 text-slate-300">
+            {teamsList.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('leaderboard');
+            fetchLeaderboard();
+          }}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'leaderboard'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+          }`}
+        >
+          <Trophy className="w-4 h-4 text-amber-400" />
+          <span>Official Leaderboard</span>
+          <span className="text-xs px-2 py-0.5 rounded-full bg-slate-950/60 text-slate-300">
+            {leaderboardList.length}
+          </span>
+        </button>
+      </div>
+
+      {/* TAB 1: SQUADS & REGISTRATION */}
+      {activeTab === 'squads' && (
+        <section className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                <Users className="w-5 h-5 text-indigo-400" />
+                Active Squads & Available Spots
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Teams registered for this competition. Students may join any team with open capacity.
+              </p>
+            </div>
+
             <Badge variant="neutral" size="sm">
               {teamsList.length} Squad{teamsList.length !== 1 ? 's' : ''} Formed
             </Badge>
           </div>
-        </div>
 
-        {/* Not Signed In Notice */}
-        {!isAuthenticated && (
-          <div className="p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/60 text-xs text-indigo-300 flex items-center justify-between gap-4">
-            <span>Sign in as a student to form a team or join an open squad in this contest.</span>
-            <Link to="/login" className="font-semibold underline shrink-0">
-              Sign In Now →
-            </Link>
-          </div>
-        )}
+          {/* Not Signed In Notice */}
+          {!isAuthenticated && (
+            <div className="p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/60 text-xs text-indigo-300 flex items-center justify-between gap-4">
+              <span>Sign in as a student to form a team or join an open squad in this contest.</span>
+              <Link to="/login" className="font-semibold underline shrink-0">
+                Sign In Now →
+              </Link>
+            </div>
+          )}
 
-        {/* Squad Cards Grid */}
-        {teamsLoading ? (
-          <LoadingSpinner message="Loading squad roster..." />
-        ) : teamsList.length === 0 ? (
-          <EmptyState
-            icon={Users}
-            title="No squads created yet"
-            description="Be the first to step up! Create a team and invite fellow collegiate coders to join."
-            actionText={isAuthenticated && isStudent && !userTeamId ? 'Create First Squad' : undefined}
-            onAction={
-              isAuthenticated && isStudent && !userTeamId
-                ? () => {
-                    setCreateTeamError('');
-                    setNewTeamName('');
-                    setIsCreateModalOpen(true);
-                  }
-                : undefined
-            }
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {teamsList.map((team) => {
-              const isUserInThisTeam = userTeamId === team.id || userTeamId === team._id;
-              const isFull = team.isFull || team.memberCount >= team.maxTeamSize;
-              const percentFull = Math.min(100, Math.round((team.memberCount / team.maxTeamSize) * 100));
+          {/* Squad Cards Grid */}
+          {teamsLoading ? (
+            <LoadingSpinner message="Loading squad roster..." />
+          ) : teamsList.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No squads created yet"
+              description="Be the first to step up! Create a team and invite fellow collegiate coders to join."
+              actionText={isAuthenticated && isStudent && !userTeamId ? 'Create First Squad' : undefined}
+              onAction={
+                isAuthenticated && isStudent && !userTeamId
+                  ? () => {
+                      setCreateTeamError('');
+                      setNewTeamName('');
+                      setIsCreateModalOpen(true);
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {teamsList.map((team) => {
+                const isUserInThisTeam = userTeamId === team.id || userTeamId === team._id;
+                const isFull = team.isFull || team.memberCount >= team.maxTeamSize;
+                const percentFull = Math.min(100, Math.round((team.memberCount / team.maxTeamSize) * 100));
 
-              return (
-                <Card
-                  key={team.id || team._id}
-                  hoverEffect
-                  glow={isUserInThisTeam}
-                  className={`p-6 flex flex-col justify-between ${
-                    isUserInThisTeam ? 'border-indigo-500/80 ring-1 ring-indigo-500/40' : ''
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-xs font-semibold text-slate-300 truncate">
-                        Leader: <strong className="text-white">{team.creatorName}</strong>
+                return (
+                  <Card
+                    key={team.id || team._id}
+                    hoverEffect
+                    glow={isUserInThisTeam}
+                    className={`p-6 flex flex-col justify-between ${
+                      isUserInThisTeam ? 'border-indigo-500/80 ring-1 ring-indigo-500/40' : ''
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="text-xs font-semibold text-slate-300 truncate">
+                          Leader: <strong className="text-white">{team.creatorName}</strong>
+                        </span>
+                        {isUserInThisTeam ? (
+                          <Badge variant="student" size="sm" dot>
+                            Your Team
+                          </Badge>
+                        ) : isFull ? (
+                          <Badge variant="danger" size="sm">
+                            Team Full
+                          </Badge>
+                        ) : (
+                          <Badge variant="open" size="sm" dot>
+                            {team.availableCapacity} Spot{team.availableCapacity !== 1 ? 's' : ''} Left
+                          </Badge>
+                        )}
+                      </div>
+
+                      <h3 className="text-lg font-bold text-white mb-2 leading-snug">
+                        {team.name}
+                      </h3>
+
+                      {/* Capacity Progress Bar */}
+                      <div className="space-y-1.5 my-4">
+                        <div className="flex justify-between text-[11px] text-slate-400">
+                          <span>Capacity: {team.memberCount} / {team.maxTeamSize}</span>
+                          <span>{percentFull}%</span>
+                        </div>
+                        <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-300 rounded-full ${
+                              isFull
+                                ? 'bg-rose-500'
+                                : percentFull > 60
+                                ? 'bg-amber-500'
+                                : 'bg-indigo-500'
+                            }`}
+                            style={{ width: `${percentFull}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-500">
+                        Safe Roster Guard
                       </span>
-                      {isUserInThisTeam ? (
-                        <Badge variant="student" size="sm" dot>
-                          Your Team
-                        </Badge>
-                      ) : isFull ? (
-                        <Badge variant="danger" size="sm">
-                          Team Full
-                        </Badge>
+
+                      {isAuthenticated && isStudent ? (
+                        isUserInThisTeam ? (
+                          <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
+                            <CheckCircle2 className="w-4 h-4" /> Member
+                          </span>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={isFull || !!userTeamId || joiningTeamId === team.id}
+                            isLoading={joiningTeamId === team.id}
+                            onClick={() => handleJoinTeam(team.id || team._id, team.name)}
+                          >
+                            {isFull ? 'Full' : userTeamId ? 'In Other Team' : 'Join Squad'}
+                          </Button>
+                        )
                       ) : (
-                        <Badge variant="open" size="sm" dot>
-                          {team.availableCapacity} Spot{team.availableCapacity !== 1 ? 's' : ''} Left
-                        </Badge>
+                        <Link to="/login">
+                          <Button variant="outline" size="sm">
+                            Sign In
+                          </Button>
+                        </Link>
                       )}
                     </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
-                    <h3 className="text-lg font-bold text-white mb-2 leading-snug">
-                      {team.name}
-                    </h3>
+      {/* TAB 2: LIVE LEADERBOARD */}
+      {activeTab === 'leaderboard' && (
+        <section className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+            <div>
+              <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-amber-400" />
+                Evaluated Submissions & Rankings
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Official leaderboard scored across 4 criteria: Innovation, Technical Implementation, Design & UX, and Presentation.
+              </p>
+            </div>
 
-                    {/* Capacity Progress Bar */}
-                    <div className="space-y-1.5 my-4">
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>Capacity: {team.memberCount} / {team.maxTeamSize}</span>
-                        <span>{percentFull}%</span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchLeaderboard}
+              isLoading={leaderboardLoading}
+            >
+              Refresh Scores
+            </Button>
+          </div>
+
+          {leaderboardLoading ? (
+            <LoadingSpinner message="Calculating official rankings..." />
+          ) : leaderboardList.length === 0 ? (
+            <EmptyState
+              icon={Award}
+              title="No Evaluated Projects Yet"
+              description="Judging is either in progress or no projects have been evaluated by faculty organizers yet. Rankings will appear here live once scored."
+            />
+          ) : (
+            <div className="space-y-4">
+              {leaderboardList.map((entry) => {
+                const isTop1 = entry.rank === 1;
+                const isTop2 = entry.rank === 2;
+                const isTop3 = entry.rank === 3;
+
+                return (
+                  <Card
+                    key={entry.submissionId}
+                    glow={isTop1}
+                    className={`p-6 border transition-all ${
+                      isTop1
+                        ? 'border-amber-500/60 bg-gradient-to-r from-amber-950/20 via-slate-900 to-slate-900'
+                        : isTop2
+                        ? 'border-slate-400/40 bg-gradient-to-r from-slate-800/20 via-slate-900 to-slate-900'
+                        : isTop3
+                        ? 'border-amber-800/40 bg-gradient-to-r from-amber-950/10 via-slate-900 to-slate-900'
+                        : 'border-slate-800 bg-slate-900/80'
+                    }`}
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                      {/* Left: Rank & Project Info */}
+                      <div className="flex items-start gap-4">
                         <div
-                          className={`h-full transition-all duration-300 rounded-full ${
-                            isFull
-                              ? 'bg-rose-500'
-                              : percentFull > 60
-                              ? 'bg-amber-500'
-                              : 'bg-indigo-500'
+                          className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0 ${
+                            isTop1
+                              ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/30'
+                              : isTop2
+                              ? 'bg-slate-300 text-slate-950'
+                              : isTop3
+                              ? 'bg-amber-700 text-white'
+                              : 'bg-slate-800 text-slate-400'
                           }`}
-                          style={{ width: `${percentFull}%` }}
-                        />
+                        >
+                          #{entry.rank}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-white">
+                              {entry.team?.name || 'Competing Squad'}
+                            </span>
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-950/70 text-indigo-300 border border-indigo-700/40">
+                              {entry.track}
+                            </span>
+                            {isTop1 && (
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                                <Flame className="w-3 h-3 text-amber-400" /> Current Leader
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-lg font-bold text-indigo-300">
+                            {entry.title}
+                          </h3>
+
+                          {entry.description && (
+                            <p className="text-xs text-slate-400 max-w-2xl line-clamp-2">
+                              {entry.description}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            {entry.githubUrl && (
+                              <a
+                                href={entry.githubUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white transition-colors"
+                              >
+                                <GitBranch className="w-3.5 h-3.5" />
+                                <span>Source Code</span>
+                                <ExternalLink className="w-3 h-3 text-slate-500" />
+                              </a>
+                            )}
+                            {entry.demoUrl && (
+                              <a
+                                href={entry.demoUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
+                              >
+                                <Globe className="w-3.5 h-3.5" />
+                                <span>Live Demo</span>
+                                <ExternalLink className="w-3 h-3 text-indigo-400" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: Scores & Criteria Breakdown */}
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 self-start lg:self-auto shrink-0 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+                        {/* Overall Score Badge */}
+                        <div className="text-center sm:pr-4 sm:border-r border-slate-800">
+                          <span className="block text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
+                            Total Score
+                          </span>
+                          <span className="text-3xl font-black text-emerald-400">
+                            {entry.finalScore}
+                          </span>
+                          <span className="text-xs text-slate-500 font-semibold"> / 100</span>
+                        </div>
+
+                        {/* Breakdown */}
+                        {entry.scores && entry.scores[0] && (
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                            <div>
+                              <span className="text-slate-400">Innovation:</span>{' '}
+                              <strong className="text-white">{entry.scores[0].innovation}/25</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">Technical:</span>{' '}
+                              <strong className="text-white">{entry.scores[0].technicalImplementation}/25</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">Design & UX:</span>{' '}
+                              <strong className="text-white">{entry.scores[0].designAndUx}/25</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">Presentation:</span>{' '}
+                              <strong className="text-white">{entry.scores[0].presentation}/25</strong>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
-                  </div>
 
-                  <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-500">
-                      Safe Roster Guard
-                    </span>
-
-                    {isAuthenticated && isStudent ? (
-                      isUserInThisTeam ? (
-                        <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
-                          <CheckCircle2 className="w-4 h-4" /> Member
-                        </span>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={isFull || !!userTeamId || joiningTeamId === team.id}
-                          isLoading={joiningTeamId === team.id}
-                          onClick={() => handleJoinTeam(team.id || team._id, team.name)}
-                        >
-                          {isFull ? 'Full' : userTeamId ? 'In Other Team' : 'Join Squad'}
-                        </Button>
-                      )
-                    ) : (
-                      <Link to="/login">
-                        <Button variant="outline" size="sm">
-                          Sign In
-                        </Button>
-                      </Link>
+                    {/* Judge Feedback Snippet */}
+                    {entry.scores && entry.scores[0]?.feedback && (
+                      <div className="mt-4 pt-3 border-t border-slate-800/80 text-xs text-slate-300 italic flex items-start gap-2">
+                        <span className="font-semibold text-amber-400 not-italic shrink-0">Faculty Evaluation:</span>
+                        <span>"{entry.scores[0].feedback}"</span>
+                      </div>
                     )}
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Create Team Modal */}
       <Modal
