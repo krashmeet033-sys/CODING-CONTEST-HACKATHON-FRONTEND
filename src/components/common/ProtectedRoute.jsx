@@ -45,6 +45,13 @@ export const ProtectedRoute = ({
         'Admin access denied. Explicit administrator privileges required.';
     }
 
+    const fallbackDashboard =
+      user?.role === 'admin'
+        ? '/admin/dashboard'
+        : user?.role === 'organizer'
+        ? '/organizer/dashboard'
+        : '/student/dashboard';
+
     return (
       <div className="max-w-md mx-auto my-16 p-8 bg-slate-900 border border-rose-800/60 rounded-2xl text-center space-y-4">
         <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
@@ -55,7 +62,7 @@ export const ProtectedRoute = ({
           {accessDeniedMessage}
         </p>
         <div className="pt-2">
-          <Link to={user?.role === 'student' ? '/student/dashboard' : '/'}>
+          <Link to={fallbackDashboard}>
             <Button variant="outline" size="sm" icon={ArrowLeft}>
               Return to Your Dashboard
             </Button>

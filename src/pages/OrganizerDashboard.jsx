@@ -1,20 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  ShieldCheck,
   CalendarPlus,
   Users,
   Edit,
   Trash2,
   Calendar,
-  Layers,
-  Sparkles,
-  CheckCircle2,
-  AlertTriangle,
   Mail,
   User,
-  X,
-  Clock,
-  Shield,
   Eye,
   Award,
   FileCode,
@@ -23,6 +15,8 @@ import {
   Sliders,
   TrendingUp,
   Tag,
+  UserMinus,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -32,7 +26,14 @@ import Alert from '../components/ui/Alert';
 import Modal from '../components/ui/Modal';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EmptyState from '../components/ui/EmptyState';
-import axiosClient from '../api/axiosClient';
+import axiosClient, { isSafeHttpUrl } from '../api/axiosClient';
+
+const toDateInputValue = (dateStr) => {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+};
 
 export const OrganizerDashboard = () => {
   const { user } = useAuth();
@@ -43,16 +44,13 @@ export const OrganizerDashboard = () => {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Selected event for reviewing submissions & leaderboard
   const [selectedEventId, setSelectedEventId] = useState('');
   const [eventSubmissions, setEventSubmissions] = useState([]);
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
 
-  // Leaderboard data
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
 
-  // Create Event Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     name: '',
@@ -69,7 +67,6 @@ export const OrganizerDashboard = () => {
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState('');
 
-  // Edit Event Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editEventId, setEditEventId] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -80,23 +77,24 @@ export const OrganizerDashboard = () => {
     tracks: '',
     themes: '',
     status: 'open',
+    registrationDeadline: '',
+    startDate: '',
+    endDate: '',
   });
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState('');
 
-  // Delete Event Modal State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteEventTarget, setDeleteEventTarget] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  // Teams & Roster Inspection Modal State
   const [isRosterModalOpen, setIsRosterModalOpen] = useState(false);
   const [activeEventRoster, setActiveEventRoster] = useState(null);
   const [rosterData, setRosterData] = useState(null);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterError, setRosterError] = useState('');
+  const [removingMemberKey, setRemovingMemberKey] = useState('');
 
-  // Scoring Console Modal State
   const [isScoreModalOpen, setIsScoreModalOpen] = useState(false);
   const [scoringSub, setScoringSub] = useState(null);
   const [scoreForm, setScoreForm] = useState({
@@ -109,26 +107,28 @@ export const OrganizerDashboard = () => {
   const [scoreLoading, setScoreLoading] = useState(false);
   const [scoreError, setScoreError] = useState('');
 
-  // Fetch all events
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
-      const res = await axiosClient.get('/events');
+      const res = await axiosClient.get('/events/my');
       const fetched = res.data?.events || [];
       setEvents(fetched);
-      if (fetched.length > 0 && !selectedEventId) {
-        setSelectedEventId(fetched[0]._id);
+      if (fetched.length > 0) {
+        setSelectedEventId((prev) =>
+          prev && fetched.some((e) => e._id === prev) ? prev : fetched[0]._id
+        );
+      } else {
+        setSelectedEventId('');
       }
     } catch (err) {
-      setError(err.data?.message || err.message || 'Failed to fetch competitions');
+      setError(err.data?.message || err.message || 'Failed to fetch organizer competitions');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // Fetch submissions for selected event
-  const fetchEventSubmissions = async (eventId) => {
+  const fetchEventSubmissions = useCallback(async (eventId) => {
     if (!eventId) return;
     try {
       setSubmissionsLoading(true);
@@ -136,13 +136,13 @@ export const OrganizerDashboard = () => {
       setEventSubmissions(res.data?.submissions || []);
     } catch (err) {
       console.error('Error fetching event submissions:', err);
+      setEventSubmissions([]);
     } finally {
       setSubmissionsLoading(false);
     }
-  };
+  }, []);
 
-  // Fetch leaderboard for selected event
-  const fetchLeaderboard = async (eventId) => {
+  const fetchLeaderboard = useCallback(async (eventId) => {
     if (!eventId) return;
     try {
       setLeaderboardLoading(true);
@@ -150,23 +150,23 @@ export const OrganizerDashboard = () => {
       setLeaderboardData(res.data?.leaderboard || []);
     } catch (err) {
       console.error('Error fetching leaderboard:', err);
+      setLeaderboardData([]);
     } finally {
       setLeaderboardLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchEvents();
-  }, []);
+  }, [fetchEvents]);
 
   useEffect(() => {
     if (selectedEventId) {
       if (activeTab === 'submissions') fetchEventSubmissions(selectedEventId);
       if (activeTab === 'leaderboard') fetchLeaderboard(selectedEventId);
     }
-  }, [selectedEventId, activeTab]);
+  }, [selectedEventId, activeTab, fetchEventSubmissions, fetchLeaderboard]);
 
-  // Handle Create Event Submit
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!createForm.name.trim() || !createForm.maxTeamSize) {
@@ -175,8 +175,8 @@ export const OrganizerDashboard = () => {
     }
 
     const teamSize = parseInt(createForm.maxTeamSize, 10);
-    if (isNaN(teamSize) || teamSize < 1) {
-      setCreateError('Maximum team size must be a positive integer');
+    if (isNaN(teamSize) || teamSize < 1 || teamSize > 20) {
+      setCreateError('Maximum squad size must be an integer between 1 and 20');
       return;
     }
 
@@ -206,7 +206,6 @@ export const OrganizerDashboard = () => {
     }
   };
 
-  // Open Edit Modal
   const handleOpenEdit = (event) => {
     setEditEventId(event._id);
     setEditForm({
@@ -217,25 +216,36 @@ export const OrganizerDashboard = () => {
       tracks: Array.isArray(event.tracks) ? event.tracks.join(', ') : '',
       themes: event.themes || '',
       status: event.status || 'open',
+      registrationDeadline: toDateInputValue(event.registrationDeadline),
+      startDate: toDateInputValue(event.startDate),
+      endDate: toDateInputValue(event.endDate),
     });
     setEditError('');
     setIsEditModalOpen(true);
   };
 
-  // Handle Edit Event Submit
   const handleEditSubmit = async (e) => {
     e.preventDefault();
+    const teamSize = parseInt(editForm.maxTeamSize, 10);
+    if (isNaN(teamSize) || teamSize < 1 || teamSize > 20) {
+      setEditError('Maximum squad size must be an integer between 1 and 20');
+      return;
+    }
+
     try {
       setEditLoading(true);
       setEditError('');
       await axiosClient.put(`/events/${editEventId}`, {
         name: editForm.name.trim(),
-        maxTeamSize: parseInt(editForm.maxTeamSize, 10),
+        maxTeamSize: teamSize,
         format: editForm.format,
         prizePool: editForm.prizePool.trim(),
         tracks: editForm.tracks,
         themes: editForm.themes.trim(),
         status: editForm.status,
+        registrationDeadline: editForm.registrationDeadline || undefined,
+        startDate: editForm.startDate || undefined,
+        endDate: editForm.endDate || undefined,
       });
 
       setSuccessMsg('Hackathon parameters updated successfully!');
@@ -248,7 +258,6 @@ export const OrganizerDashboard = () => {
     }
   };
 
-  // Handle Delete Confirmation
   const handleDeleteConfirm = async () => {
     if (!deleteEventTarget) return;
     try {
@@ -265,14 +274,9 @@ export const OrganizerDashboard = () => {
     }
   };
 
-  // Open Teams & Member Roster
-  const handleOpenRoster = async (event) => {
-    setActiveEventRoster(event);
-    setIsRosterModalOpen(true);
+  const loadRosterForEvent = async (event) => {
     setRosterLoading(true);
     setRosterError('');
-    setRosterData(null);
-
     try {
       const res = await axiosClient.get(`/teams/event/${event._id}`);
       setRosterData(res.data);
@@ -283,7 +287,28 @@ export const OrganizerDashboard = () => {
     }
   };
 
-  // Open Score Modal
+  const handleOpenRoster = async (event) => {
+    setActiveEventRoster(event);
+    setRosterData(null);
+    setIsRosterModalOpen(true);
+    await loadRosterForEvent(event);
+  };
+
+  const handleRemoveParticipant = async (teamId, studentId, studentName) => {
+    const key = `${teamId}:${studentId}`;
+    try {
+      setRemovingMemberKey(key);
+      setRosterError('');
+      await axiosClient.delete(`/teams/${teamId}/members/${studentId}`);
+      setSuccessMsg(`Removed ${studentName} from squad.`);
+      await loadRosterForEvent(activeEventRoster);
+    } catch (err) {
+      setRosterError(err.data?.message || err.message || 'Failed to remove participant.');
+    } finally {
+      setRemovingMemberKey('');
+    }
+  };
+
   const handleOpenScoreModal = (sub) => {
     setScoringSub(sub);
     setScoreForm({
@@ -297,7 +322,6 @@ export const OrganizerDashboard = () => {
     setIsScoreModalOpen(true);
   };
 
-  // Submit Evaluation Score
   const handleScoreSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -331,13 +355,15 @@ export const OrganizerDashboard = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-800">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <Badge variant="organizer" dot size="sm">
               Faculty Organizer Portal
             </Badge>
-            <span className="text-xs text-slate-400">Signed in as <strong className="text-slate-200">{user?.name}</strong></span>
+            <span className="text-xs text-slate-400">
+              Signed in as <strong className="text-slate-200">{user?.name}</strong>
+            </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             CodeArena Contest Governance
@@ -348,22 +374,25 @@ export const OrganizerDashboard = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Tabs */}
           <div className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('events')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'events' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                activeTab === 'events'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Hackathons ({events.length})
+              My Hackathons ({events.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('submissions')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'submissions' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                activeTab === 'submissions'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               Submissions
@@ -372,7 +401,9 @@ export const OrganizerDashboard = () => {
               type="button"
               onClick={() => setActiveTab('leaderboard')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'leaderboard' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
+                activeTab === 'leaderboard'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               Leaderboard
@@ -394,7 +425,6 @@ export const OrganizerDashboard = () => {
         </div>
       </div>
 
-      {/* Global Alerts */}
       {successMsg && (
         <Alert
           type="success"
@@ -410,41 +440,47 @@ export const OrganizerDashboard = () => {
           title="Notice"
           message={error}
           onClose={() => setError('')}
-        />
+        >
+          <div className="mt-2">
+            <Button variant="outline" size="sm" icon={RefreshCw} onClick={fetchEvents}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
       )}
 
       {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-            Active Contests
+            Managed Contests
           </div>
           <div className="text-2xl font-black text-white">{events.length}</div>
-          <div className="text-[10px] text-indigo-400 mt-1">Managed competitions</div>
+          <div className="text-[10px] text-indigo-400 mt-1">Owned competitions</div>
         </Card>
 
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
             Authority Level
           </div>
-          <div className="text-xl font-bold text-amber-300">Organizer</div>
-          <div className="text-[10px] text-slate-500 mt-1">Full CRUD & Judging</div>
+          <div className="text-xl font-bold text-amber-300 capitalize">{user?.role}</div>
+          <div className="text-[10px] text-slate-500 mt-1">Event CRUD & Judging</div>
         </Card>
 
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-            Judging Criteria
+            Judging Rubric
           </div>
-          <div className="text-xl font-bold text-emerald-400">4 Categories</div>
+          <div className="text-xl font-bold text-emerald-400">4 Criteria</div>
           <div className="text-[10px] text-slate-500 mt-1">Innovation, Tech, UX, Pitch</div>
         </Card>
 
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-            Total Score Max
+            Score Scale
           </div>
           <div className="text-2xl font-black text-violet-400">100 Pts</div>
-          <div className="text-[10px] text-slate-500 mt-1">Automated weighting</div>
+          <div className="text-[10px] text-slate-500 mt-1">25 pts per criterion</div>
         </Card>
       </div>
 
@@ -454,17 +490,17 @@ export const OrganizerDashboard = () => {
           <div className="flex items-center justify-between pb-2 border-b border-slate-800">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Calendar className="w-5 h-5 text-indigo-400" />
-              Manage Competitions & Squad Rosters ({events.length})
+              Manage Your Competitions & Squad Rosters ({events.length})
             </h2>
           </div>
 
           {loading ? (
-            <LoadingSpinner message="Querying contest catalog from backend..." />
+            <LoadingSpinner message="Querying organizer contest catalog..." />
           ) : events.length === 0 ? (
             <EmptyState
               icon={Calendar}
-              title="No hackathons published yet"
-              description="Create your first hackathon or coding contest to allow collegiate students to participate."
+              title="No hackathons published by your account yet"
+              description="Create your first hackathon or coding contest to allow collegiate students to form squads and submit projects."
               actionText="Publish First Hackathon"
               onAction={() => setIsCreateModalOpen(true)}
             />
@@ -478,9 +514,7 @@ export const OrganizerDashboard = () => {
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-bold text-white leading-snug">
-                        {event.name}
-                      </h3>
+                      <h3 className="text-lg font-bold text-white leading-snug">{event.name}</h3>
                       <Badge variant="neutral" size="sm" className="capitalize">
                         {event.format || 'Online'}
                       </Badge>
@@ -496,23 +530,34 @@ export const OrganizerDashboard = () => {
                       <span className="text-emerald-400 font-semibold">
                         Prize: {event.prizePool || '$5,000'}
                       </span>
-                      <span>•</span>
                       <span>
-                        Deadline: <strong>{event.registrationDeadline ? new Date(event.registrationDeadline).toLocaleDateString() : 'N/A'}</strong>
+                        Reg Deadline:{' '}
+                        <strong>
+                          {event.registrationDeadline
+                            ? new Date(event.registrationDeadline).toLocaleDateString()
+                            : 'N/A'}
+                        </strong>
                       </span>
-                      <span>•</span>
-                      <span>Organizer: <strong className="text-slate-300">{event.organizer?.name || 'Faculty'}</strong></span>
+                      <span>
+                        Submissions End:{' '}
+                        <strong>
+                          {event.endDate ? new Date(event.endDate).toLocaleDateString() : 'N/A'}
+                        </strong>
+                      </span>
                     </div>
 
                     {event.tracks && (
                       <div className="flex flex-wrap items-center gap-1 pt-1 text-[10px] text-slate-400">
                         <Tag className="w-3 h-3 text-indigo-400" />
-                        <span>Tracks: {Array.isArray(event.tracks) ? event.tracks.join(' • ') : event.tracks}</span>
+                        <span>
+                          Tracks:{' '}
+                          {Array.isArray(event.tracks) ? event.tracks.join(' • ') : event.tracks}
+                        </span>
                       </div>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                  <div className="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -560,27 +605,38 @@ export const OrganizerDashboard = () => {
                 Project Submissions Review & Scoring Console
               </h2>
               <p className="text-xs text-slate-400">
-                Select a hackathon to review squad project deliverables and submit judge evaluation scores.
+                Select one of your hackathons to review squad project deliverables and submit judge scores.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Select Event:</span>
-              <select
-                value={selectedEventId}
-                onChange={(e) => setSelectedEventId(e.target.value)}
-                className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                {events.map((ev) => (
-                  <option key={ev._id} value={ev._id}>
-                    {ev.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {events.length > 0 && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="org-sub-event" className="text-xs text-slate-400">
+                  Select Event:
+                </label>
+                <select
+                  id="org-sub-event"
+                  value={selectedEventId}
+                  onChange={(e) => setSelectedEventId(e.target.value)}
+                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  {events.map((ev) => (
+                    <option key={ev._id} value={ev._id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {submissionsLoading ? (
+          {events.length === 0 ? (
+            <EmptyState
+              icon={Calendar}
+              title="No owned hackathons"
+              description="Create a hackathon first to receive and judge student project submissions."
+            />
+          ) : submissionsLoading ? (
             <LoadingSpinner message="Querying event submissions from backend..." />
           ) : eventSubmissions.length === 0 ? (
             <EmptyState
@@ -600,7 +656,7 @@ export const OrganizerDashboard = () => {
                     className="p-5 bg-slate-900/80 border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4"
                   >
                     <div className="space-y-2 max-w-2xl">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-bold text-white">{sub.title}</h3>
                         <Badge
                           variant={isEvaluated ? 'open' : 'organizer'}
@@ -623,16 +679,18 @@ export const OrganizerDashboard = () => {
                           <Tag className="w-3.5 h-3.5" /> Track: {sub.track}
                         </span>
 
-                        <a
-                          href={sub.githubUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-slate-300 hover:text-white underline underline-offset-2"
-                        >
-                          <GitBranch className="w-3.5 h-3.5" /> Repository
-                        </a>
+                        {isSafeHttpUrl(sub.githubUrl) && (
+                          <a
+                            href={sub.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-slate-300 hover:text-white underline underline-offset-2"
+                          >
+                            <GitBranch className="w-3.5 h-3.5" /> Repository
+                          </a>
+                        )}
 
-                        {sub.demoUrl && (
+                        {isSafeHttpUrl(sub.demoUrl) && (
                           <a
                             href={sub.demoUrl}
                             target="_blank"
@@ -648,20 +706,20 @@ export const OrganizerDashboard = () => {
                         </span>
                       </div>
 
-                      {/* Display Score if already evaluated */}
                       {isEvaluated && (
-                        <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-xs">
+                        <div className="inline-flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-xs">
                           <span className="text-emerald-400 font-bold flex items-center gap-1">
                             <Award className="w-3.5 h-3.5" /> Total Score: {sub.score.totalScore}/100
                           </span>
                           <span className="text-slate-400">
-                            (Inno: {sub.score.innovation}, Tech: {sub.score.technicalImplementation}, UX: {sub.score.designAndUx}, Pitch: {sub.score.presentation})
+                            (Inno: {sub.score.innovation}, Tech: {sub.score.technicalImplementation}, UX:{' '}
+                            {sub.score.designAndUx}, Pitch: {sub.score.presentation})
                           </span>
                         </div>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 self-start md:self-auto">
+                    <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
                       <Button
                         variant={isEvaluated ? 'outline' : 'primary'}
                         size="sm"
@@ -679,7 +737,7 @@ export const OrganizerDashboard = () => {
         </div>
       )}
 
-      {/* TAB 3: LEADERBOARD & RESULTS */}
+      {/* TAB 3: LEADERBOARD */}
       {activeTab === 'leaderboard' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
@@ -693,23 +751,34 @@ export const OrganizerDashboard = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Select Event:</span>
-              <select
-                value={selectedEventId}
-                onChange={(e) => setSelectedEventId(e.target.value)}
-                className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                {events.map((ev) => (
-                  <option key={ev._id} value={ev._id}>
-                    {ev.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {events.length > 0 && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="org-lb-event" className="text-xs text-slate-400">
+                  Select Event:
+                </label>
+                <select
+                  id="org-lb-event"
+                  value={selectedEventId}
+                  onChange={(e) => setSelectedEventId(e.target.value)}
+                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  {events.map((ev) => (
+                    <option key={ev._id} value={ev._id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {leaderboardLoading ? (
+          {events.length === 0 ? (
+            <EmptyState
+              icon={Calendar}
+              title="No owned hackathons"
+              description="Create a hackathon first to view its evaluated leaderboard."
+            />
+          ) : leaderboardLoading ? (
             <LoadingSpinner message="Calculating event leaderboard..." />
           ) : leaderboardData.length === 0 ? (
             <EmptyState
@@ -755,7 +824,7 @@ export const OrganizerDashboard = () => {
 
                         <td className="px-5 py-3.5">
                           <div className="font-semibold text-slate-200">{row.title}</div>
-                          {row.githubUrl && (
+                          {isSafeHttpUrl(row.githubUrl) && (
                             <a
                               href={row.githubUrl}
                               target="_blank"
@@ -786,7 +855,7 @@ export const OrganizerDashboard = () => {
         </div>
       )}
 
-      {/* CREATE EVENT MODAL */}
+      {/* CREATE EVENT MODAL (Complete with Dates & Deadlines) */}
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
@@ -805,10 +874,14 @@ export const OrganizerDashboard = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="create-name"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
                 Hackathon / Contest Name
               </label>
               <input
+                id="create-name"
                 type="text"
                 required
                 value={createForm.name}
@@ -819,10 +892,14 @@ export const OrganizerDashboard = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="create-format"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
                 Format
               </label>
               <select
+                id="create-format"
                 value={createForm.format}
                 onChange={(e) => setCreateForm({ ...createForm, format: e.target.value })}
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
@@ -836,10 +913,14 @@ export const OrganizerDashboard = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                Max Squad Size
+              <label
+                htmlFor="create-size"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Max Squad Size (1–20)
               </label>
               <input
+                id="create-size"
                 type="number"
                 required
                 min="1"
@@ -851,10 +932,14 @@ export const OrganizerDashboard = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="create-prize"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
                 Prize Pool
               </label>
               <input
+                id="create-prize"
                 type="text"
                 value={createForm.prizePool}
                 onChange={(e) => setCreateForm({ ...createForm, prizePool: e.target.value })}
@@ -864,10 +949,14 @@ export const OrganizerDashboard = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="create-status"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
                 Status
               </label>
               <select
+                id="create-status"
                 value={createForm.status}
                 onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
@@ -880,24 +969,84 @@ export const OrganizerDashboard = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label
+                htmlFor="create-reg-deadline"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Registration Deadline
+              </label>
+              <input
+                id="create-reg-deadline"
+                type="date"
+                value={createForm.registrationDeadline}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, registrationDeadline: e.target.value })
+                }
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="create-start-date"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Start Date
+              </label>
+              <input
+                id="create-start-date"
+                type="date"
+                value={createForm.startDate}
+                onChange={(e) => setCreateForm({ ...createForm, startDate: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="create-end-date"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Submission End Date
+              </label>
+              <input
+                id="create-end-date"
+                type="date"
+                value={createForm.endDate}
+                onChange={(e) => setCreateForm({ ...createForm, endDate: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="create-tracks"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Tracks (Comma-separated)
             </label>
             <input
+              id="create-tracks"
               type="text"
               value={createForm.tracks}
               onChange={(e) => setCreateForm({ ...createForm, tracks: e.target.value })}
-              placeholder="e.g. GenAI, Web3, FinTech, Cybersecurity, Open Innovation"
+              placeholder="e.g. GenAI, Web3, FinTech, Cybersecurity"
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="create-themes"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Themes / Problem Statement Description
             </label>
             <textarea
+              id="create-themes"
               rows={2}
               value={createForm.themes}
               onChange={(e) => setCreateForm({ ...createForm, themes: e.target.value })}
@@ -927,12 +1076,12 @@ export const OrganizerDashboard = () => {
         </form>
       </Modal>
 
-      {/* EDIT EVENT MODAL */}
+      {/* EDIT EVENT MODAL (Complete with Team Limit, Prize, Dates & Themes) */}
       <Modal
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
         title="Edit Hackathon Parameters"
-        size="md"
+        size="lg"
       >
         <form onSubmit={handleEditSubmit} className="space-y-4">
           {editError && (
@@ -945,10 +1094,14 @@ export const OrganizerDashboard = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="edit-name"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Contest Name
             </label>
             <input
+              id="edit-name"
               type="text"
               required
               value={editForm.name}
@@ -957,12 +1110,35 @@ export const OrganizerDashboard = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="edit-size"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Max Squad Size
+              </label>
+              <input
+                id="edit-size"
+                type="number"
+                required
+                min="1"
+                max="20"
+                value={editForm.maxTeamSize}
+                onChange={(e) => setEditForm({ ...editForm, maxTeamSize: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-format"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
                 Format
               </label>
               <select
+                id="edit-format"
                 value={editForm.format}
                 onChange={(e) => setEditForm({ ...editForm, format: e.target.value })}
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
@@ -974,10 +1150,14 @@ export const OrganizerDashboard = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="edit-status"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
                 Status
               </label>
               <select
+                id="edit-status"
                 value={editForm.status}
                 onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
@@ -990,15 +1170,105 @@ export const OrganizerDashboard = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label
+                htmlFor="edit-reg-deadline"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Registration Deadline
+              </label>
+              <input
+                id="edit-reg-deadline"
+                type="date"
+                value={editForm.registrationDeadline}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, registrationDeadline: e.target.value })
+                }
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-start-date"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Start Date
+              </label>
+              <input
+                id="edit-start-date"
+                type="date"
+                value={editForm.startDate}
+                onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-end-date"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Submission End Date
+              </label>
+              <input
+                id="edit-end-date"
+                type="date"
+                value={editForm.endDate}
+                onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="edit-prize"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Prize Pool
+              </label>
+              <input
+                id="edit-prize"
+                type="text"
+                value={editForm.prizePool}
+                onChange={(e) => setEditForm({ ...editForm, prizePool: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-tracks"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+              >
+                Tracks (Comma-separated)
+              </label>
+              <input
+                id="edit-tracks"
+                type="text"
+                value={editForm.tracks}
+                onChange={(e) => setEditForm({ ...editForm, tracks: e.target.value })}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-              Tracks (Comma-separated)
+            <label
+              htmlFor="edit-themes"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
+              Themes / Problem Statement
             </label>
-            <input
-              type="text"
-              value={editForm.tracks}
-              onChange={(e) => setEditForm({ ...editForm, tracks: e.target.value })}
-              className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+            <textarea
+              id="edit-themes"
+              rows={2}
+              value={editForm.themes}
+              onChange={(e) => setEditForm({ ...editForm, themes: e.target.value })}
+              className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors resize-none"
             />
           </div>
 
@@ -1011,12 +1281,7 @@ export const OrganizerDashboard = () => {
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              isLoading={editLoading}
-            >
+            <Button type="submit" variant="primary" size="md" isLoading={editLoading}>
               Save Parameters
             </Button>
           </div>
@@ -1033,9 +1298,10 @@ export const OrganizerDashboard = () => {
         <form onSubmit={handleScoreSubmit} className="space-y-4">
           <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
             <div className="text-slate-400">
-              Squad: <strong className="text-white">{scoringSub?.team?.name}</strong> • Track: <strong className="text-indigo-400">{scoringSub?.track}</strong>
+              Squad: <strong className="text-white">{scoringSub?.team?.name}</strong> • Track:{' '}
+              <strong className="text-indigo-400">{scoringSub?.track}</strong>
             </div>
-            {scoringSub?.githubUrl && (
+            {isSafeHttpUrl(scoringSub?.githubUrl) && (
               <a
                 href={scoringSub.githubUrl}
                 target="_blank"
@@ -1059,10 +1325,13 @@ export const OrganizerDashboard = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-semibold text-slate-300">1. Innovation (0–25)</span>
+                <label htmlFor="score-inno" className="font-semibold text-slate-300">
+                  1. Innovation (0–25)
+                </label>
                 <span className="font-bold text-indigo-400">{scoreForm.innovation} / 25</span>
               </div>
               <input
+                id="score-inno"
                 type="range"
                 min="0"
                 max="25"
@@ -1074,25 +1343,35 @@ export const OrganizerDashboard = () => {
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-semibold text-slate-300">2. Technical Implementation (0–25)</span>
-                <span className="font-bold text-indigo-400">{scoreForm.technicalImplementation} / 25</span>
+                <label htmlFor="score-tech" className="font-semibold text-slate-300">
+                  2. Technical Implementation (0–25)
+                </label>
+                <span className="font-bold text-indigo-400">
+                  {scoreForm.technicalImplementation} / 25
+                </span>
               </div>
               <input
+                id="score-tech"
                 type="range"
                 min="0"
                 max="25"
                 value={scoreForm.technicalImplementation}
-                onChange={(e) => setScoreForm({ ...scoreForm, technicalImplementation: e.target.value })}
+                onChange={(e) =>
+                  setScoreForm({ ...scoreForm, technicalImplementation: e.target.value })
+                }
                 className="w-full accent-indigo-500"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-semibold text-slate-300">3. Design & UX (0–25)</span>
+                <label htmlFor="score-ux" className="font-semibold text-slate-300">
+                  3. Design & UX (0–25)
+                </label>
                 <span className="font-bold text-indigo-400">{scoreForm.designAndUx} / 25</span>
               </div>
               <input
+                id="score-ux"
                 type="range"
                 min="0"
                 max="25"
@@ -1104,10 +1383,13 @@ export const OrganizerDashboard = () => {
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-semibold text-slate-300">4. Presentation & Pitch (0–25)</span>
+                <label htmlFor="score-pres" className="font-semibold text-slate-300">
+                  4. Presentation & Pitch (0–25)
+                </label>
                 <span className="font-bold text-indigo-400">{scoreForm.presentation} / 25</span>
               </div>
               <input
+                id="score-pres"
                 type="range"
                 min="0"
                 max="25"
@@ -1122,20 +1404,22 @@ export const OrganizerDashboard = () => {
             <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
               Calculated Total Score:
             </span>
-            <span className="text-xl font-black text-emerald-400">
-              {calculatedTotal} / 100 pts
-            </span>
+            <span className="text-xl font-black text-emerald-400">{calculatedTotal} / 100 pts</span>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="score-feedback"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Judge Evaluation Feedback
             </label>
             <textarea
+              id="score-feedback"
               rows={3}
               value={scoreForm.feedback}
               onChange={(e) => setScoreForm({ ...scoreForm, feedback: e.target.value })}
-              placeholder="Provide constructive feedback on technical architecture, design execution, and problem validation..."
+              placeholder="Provide constructive feedback on architecture, execution, and presentation..."
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors resize-none"
             />
           </div>
@@ -1162,18 +1446,18 @@ export const OrganizerDashboard = () => {
         </form>
       </Modal>
 
-      {/* TEAMS & ROSTER INSPECTION MODAL */}
+      {/* TEAMS & ROSTER INSPECTION MODAL (With Member Management) */}
       <Modal
         isOpen={isRosterModalOpen}
         onClose={() => setIsRosterModalOpen(false)}
         title={`Roster Inspection — "${activeEventRoster?.name}"`}
         size="lg"
       >
-        <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+        <div className="space-y-4">
           {rosterError && (
             <Alert
               type="error"
-              title="Roster Load Error"
+              title="Roster Notice"
               message={rosterError}
               onClose={() => setRosterError('')}
             />
@@ -1193,7 +1477,7 @@ export const OrganizerDashboard = () => {
                   key={team._id}
                   className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-sm font-bold text-white">
                       #{idx + 1} {team.name}
                     </h4>
@@ -1202,22 +1486,41 @@ export const OrganizerDashboard = () => {
                     </Badge>
                   </div>
 
-                  <div className="space-y-1">
-                    {team.members.map((member, mIdx) => (
-                      <div
-                        key={member._id || mIdx}
-                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs"
-                      >
-                        <span className="text-slate-200 font-medium flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-indigo-400" />
-                          {member.name}
-                        </span>
-                        <span className="text-slate-400 font-mono text-[11px] flex items-center gap-1">
-                          <Mail className="w-3 h-3 text-slate-500" />
-                          {member.email}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="space-y-1.5">
+                    {team.members.map((member, mIdx) => {
+                      const key = `${team._id}:${member._id}`;
+                      return (
+                        <div
+                          key={member._id || mIdx}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center gap-3 min-w-0">
+                            <span className="text-slate-200 font-medium flex items-center gap-1.5">
+                              <User className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                              {member.name}
+                            </span>
+                            <span className="text-slate-400 font-mono text-[11px] flex items-center gap-1 truncate">
+                              <Mail className="w-3 h-3 text-slate-500 shrink-0" />
+                              {member.email}
+                            </span>
+                          </div>
+
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            icon={UserMinus}
+                            isLoading={removingMemberKey === key}
+                            onClick={() =>
+                              handleRemoveParticipant(team._id, member._id, member.name)
+                            }
+                            aria-label={`Remove ${member.name}`}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -1235,7 +1538,8 @@ export const OrganizerDashboard = () => {
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-300">
-            Are you sure you want to delete <strong className="text-white">"{deleteEventTarget?.name}"</strong>? This will permanently delete associated squad registrations and deliverables.
+            Are you sure you want to delete{' '}
+            <strong className="text-white">&ldquo;{deleteEventTarget?.name}&rdquo;</strong>? This will permanently delete associated squad registrations and deliverables.
           </p>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
-  LogIn,
   Mail,
   Lock,
   Sparkles,
@@ -11,8 +10,7 @@ import {
   EyeOff,
   CheckCircle2,
   KeyRound,
-  AlertCircle,
-  ShieldAlert,
+  Send,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -23,7 +21,7 @@ import Modal from '../components/ui/Modal';
 import axiosClient from '../api/axiosClient';
 
 export const Login = () => {
-  const { login } = useAuth();
+  const { login, sessionNotice, clearSessionNotice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -36,12 +34,11 @@ export const Login = () => {
   const [activeQuickFill, setActiveQuickFill] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [errorType, setErrorType] = useState(''); // 'not_found' | 'wrong_pass' | 'generic'
+  const [isDbDown, setIsDbDown] = useState(false);
 
-  // Password Reset Modal State
+  // Secure Forgot Password Modal State (Email reset link flow)
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
-  const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
   const [resetMessage, setResetMessage] = useState('');
   const [resetError, setResetError] = useState('');
@@ -56,7 +53,7 @@ export const Login = () => {
     setActiveQuickFill(null);
     if (error) {
       setError('');
-      setErrorType('');
+      setIsDbDown(false);
     }
   };
 
@@ -67,18 +64,17 @@ export const Login = () => {
 
     if (!cleanEmail || !password) {
       setError('Please provide both your registered email address and password.');
-      setErrorType('generic');
       return;
     }
 
     try {
       setLoading(true);
       setError('');
-      setErrorType('');
+      setIsDbDown(false);
 
       const res = await axiosClient.post('/auth/login', {
         email: cleanEmail,
-        password: password,
+        password,
       });
 
       const { token, user } = res.data;
@@ -89,7 +85,6 @@ export const Login = () => {
 
       login(token, user);
 
-      // Redirect based on verified database role
       if (from) {
         navigate(from, { replace: true });
       } else if (user.role === 'admin') {
@@ -100,7 +95,6 @@ export const Login = () => {
         navigate('/student/dashboard', { replace: true });
       }
     } catch (err) {
-      console.error('Login error:', err);
       const serverMsg =
         err.data?.message ||
         err.response?.data?.message ||
@@ -108,14 +102,7 @@ export const Login = () => {
         'Authentication failed. Please verify credentials.';
 
       setError(serverMsg);
-
-      if (serverMsg.includes('No account found')) {
-        setErrorType('not_found');
-      } else if (serverMsg.includes('Incorrect password')) {
-        setErrorType('wrong_pass');
-      } else {
-        setErrorType('generic');
-      }
+      setIsDbDown(Boolean(err.isDbUnavailable || err.status === 503));
     } finally {
       setLoading(false);
     }
@@ -125,46 +112,43 @@ export const Login = () => {
     setFormData({ email, password });
     setActiveQuickFill(role);
     setError('');
-    setErrorType('');
+    setIsDbDown(false);
   };
 
   const handleOpenReset = () => {
     setResetEmail(formData.email.trim().toLowerCase() || '');
-    setResetNewPassword('');
     setResetError('');
     setResetMessage('');
     setIsResetModalOpen(true);
   };
 
-  const handleResetSubmit = async (e) => {
+  const handleForgotSubmit = async (e) => {
     e.preventDefault();
     const cleanEmail = resetEmail.trim().toLowerCase();
-    if (!cleanEmail || !resetNewPassword) {
-      setResetError('Email and new password are required.');
-      return;
-    }
-
-    if (resetNewPassword.length < 6) {
-      setResetError('New password must contain at least 6 characters.');
+    if (!cleanEmail) {
+      setResetError('Please enter your registered email address.');
       return;
     }
 
     try {
       setResetLoading(true);
       setResetError('');
-      const res = await axiosClient.post('/auth/reset-password', {
+      setResetMessage('');
+
+      const res = await axiosClient.post('/auth/forgot-password', {
         email: cleanEmail,
-        newPassword: resetNewPassword,
       });
 
-      setResetMessage(res.data?.message || 'Password reset successfully.');
-      setFormData((prev) => ({ ...prev, email: cleanEmail, password: resetNewPassword }));
-      setTimeout(() => {
-        setIsResetModalOpen(false);
-      }, 1800);
+      setResetMessage(
+        res.data?.message ||
+          'If an account with that email exists, a password reset link has been sent to your inbox.'
+      );
     } catch (err) {
       setResetError(
-        err.data?.message || err.response?.data?.message || err.message || 'Password reset failed.'
+        err.data?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          'Unable to process password reset request.'
       );
     } finally {
       setResetLoading(false);
@@ -172,7 +156,7 @@ export const Login = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto my-10 px-4">
+    <div className="max-w-md mx-auto my-8 sm:my-12 px-4">
       <Card glow className="p-6 sm:p-8 border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl">
         <div className="text-center mb-6">
           <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 text-white flex items-center justify-center mx-auto mb-3 shadow-lg shadow-indigo-500/25">
@@ -184,36 +168,43 @@ export const Login = () => {
           </p>
         </div>
 
+        {sessionNotice && !error && (
+          <div className="mb-5">
+            <Alert
+              type="warning"
+              title="Session Expired"
+              message={sessionNotice}
+              onClose={clearSessionNotice}
+            />
+          </div>
+        )}
+
         {error && (
           <div className="mb-6 space-y-2">
             <Alert
-              type="error"
-              title="Authentication Notice"
+              type={isDbDown ? 'warning' : 'error'}
+              title={isDbDown ? 'Database Unavailable' : 'Authentication Failed'}
               message={error}
-              onClose={() => setError('')}
+              onClose={() => {
+                setError('');
+                setIsDbDown(false);
+              }}
             />
 
-            {errorType === 'not_found' && (
-              <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-800/60 flex items-center justify-between text-xs text-indigo-300">
-                <span>Account not registered yet?</span>
+            {!isDbDown && (
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                 <Link
                   to="/register"
-                  className="font-semibold text-white underline underline-offset-2 ml-2 hover:text-indigo-200"
+                  className="font-semibold text-indigo-400 hover:text-indigo-300 underline underline-offset-2"
                 >
                   Create Student Account →
                 </Link>
-              </div>
-            )}
-
-            {errorType === 'wrong_pass' && (
-              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-800/60 flex items-center justify-between text-xs text-amber-300">
-                <span>Forgot your password?</span>
                 <button
                   type="button"
                   onClick={handleOpenReset}
-                  className="font-semibold text-white underline underline-offset-2 ml-2 hover:text-amber-200 cursor-pointer"
+                  className="font-semibold text-amber-400 hover:text-amber-300 underline underline-offset-2 cursor-pointer"
                 >
-                  Reset Password →
+                  Forgot Password?
                 </button>
               </div>
             )}
@@ -222,19 +213,23 @@ export const Login = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="login-email"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Email Address
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="login-email"
                 type="email"
                 name="email"
                 required
                 autoComplete="email"
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="e.g. krashmeet033@gmail.com"
+                placeholder="you@university.edu"
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
               />
             </div>
@@ -242,13 +237,16 @@ export const Login = () => {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-semibold text-slate-300 uppercase tracking-wider"
+              >
                 Password
               </label>
               <button
                 type="button"
                 onClick={handleOpenReset}
-                className="text-[11px] text-indigo-400 hover:text-indigo-300 transition-colors"
+                className="text-[11px] text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
               >
                 Forgot Password?
               </button>
@@ -256,19 +254,20 @@ export const Login = () => {
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 name="password"
                 required
                 autoComplete="current-password"
                 value={formData.password}
                 onChange={handleChange}
-                placeholder="••••••••••••"
+                placeholder="Enter your password"
                 className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-11 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors focus:outline-none cursor-pointer"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -288,15 +287,18 @@ export const Login = () => {
           </Button>
         </form>
 
-        {/* Demo Accounts Section (For Evaluation Testing) */}
+        {/* Evaluation Demo Accounts (Requires seeded database) */}
         <div className="mt-8 pt-6 border-t border-slate-800/80">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              Evaluation Demo Accounts:
+              Demo Accounts (Seeded DB Only)
             </span>
-            <span className="text-[10px] text-slate-500">1-click test fill</span>
+            <span className="text-[10px] text-slate-500">1-click fill</span>
           </div>
+          <p className="text-[11px] text-slate-500 mb-3">
+            Authenticates against real database users created via the backend seed script.
+          </p>
 
           <div className="grid grid-cols-3 gap-2">
             <button
@@ -362,7 +364,7 @@ export const Login = () => {
         </div>
 
         <div className="mt-6 text-center text-xs text-slate-400">
-          Don't have an account yet?{' '}
+          Don&apos;t have an account yet?{' '}
           <Link
             to="/register"
             className="text-indigo-400 hover:text-indigo-300 font-semibold underline underline-offset-2 transition-colors"
@@ -372,22 +374,22 @@ export const Login = () => {
         </div>
       </Card>
 
-      {/* PASSWORD RESET MODAL */}
+      {/* SECURE FORGOT PASSWORD REQUEST MODAL */}
       <Modal
         isOpen={isResetModalOpen}
         onClose={() => setIsResetModalOpen(false)}
-        title="Reset Account Password"
+        title="Request Password Reset"
         size="md"
       >
-        <form onSubmit={handleResetSubmit} className="space-y-4">
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Enter your registered account email address and choose a new secure password.
+        <form onSubmit={handleForgotSubmit} className="space-y-4">
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Enter your registered email address. We will email a single-use, 15-minute password reset link if an account exists.
           </p>
 
           {resetMessage && (
             <Alert
               type="success"
-              title="Password Reset"
+              title="Reset Request Processed"
               message={resetMessage}
               onClose={() => setResetMessage('')}
             />
@@ -396,38 +398,39 @@ export const Login = () => {
           {resetError && (
             <Alert
               type="error"
-              title="Reset Failed"
+              title="Reset Unavailable"
               message={resetError}
               onClose={() => setResetError('')}
             />
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="forgot-email"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Registered Email Address
             </label>
             <input
+              id="forgot-email"
               type="email"
               required
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
-              placeholder="e.g. krashmeet033@gmail.com"
+              placeholder="you@university.edu"
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-              New Password (min 6 characters)
-            </label>
-            <input
-              type="password"
-              required
-              value={resetNewPassword}
-              onChange={(e) => setResetNewPassword(e.target.value)}
-              placeholder="••••••••••••"
-              className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-slate-400">
+            <span>Already have a reset token?</span>
+            <Link
+              to="/reset-password"
+              onClick={() => setIsResetModalOpen(false)}
+              className="text-indigo-400 hover:text-indigo-300 font-semibold underline underline-offset-2 flex items-center gap-1"
+            >
+              <KeyRound className="w-3 h-3" /> Enter Token Directly
+            </Link>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
@@ -437,16 +440,16 @@ export const Login = () => {
               size="md"
               onClick={() => setIsResetModalOpen(false)}
             >
-              Cancel
+              Close
             </Button>
             <Button
               type="submit"
               variant="primary"
               size="md"
               isLoading={resetLoading}
-              icon={KeyRound}
+              icon={Send}
             >
-              Update Password
+              Send Reset Link
             </Button>
           </div>
         </form>

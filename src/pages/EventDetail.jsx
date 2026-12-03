@@ -1,18 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
-  Calendar,
   Users,
   Trophy,
   PlusCircle,
-  UserCheck,
   ArrowLeft,
-  ShieldCheck,
   CheckCircle2,
   Clock,
   Sparkles,
   Shield,
-  AlertCircle,
   Layers,
   Globe,
   MapPin,
@@ -20,8 +16,6 @@ import {
   Award,
   ExternalLink,
   GitBranch,
-  BookOpen,
-  Medal,
   Flame,
   FileCode,
 } from 'lucide-react';
@@ -33,14 +27,14 @@ import Alert from '../components/ui/Alert';
 import Modal from '../components/ui/Modal';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EmptyState from '../components/ui/EmptyState';
-import axiosClient from '../api/axiosClient';
+import axiosClient, { isSafeHttpUrl } from '../api/axiosClient';
 
 export const EventDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated, isStudent } = useAuth();
+  const { isAuthenticated, isStudent } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('squads'); // 'squads' | 'leaderboard'
+  const [activeTab, setActiveTab] = useState('squads');
   const [event, setEvent] = useState(null);
   const [teamsData, setTeamsData] = useState(null);
   const [leaderboardData, setLeaderboardData] = useState(null);
@@ -50,17 +44,14 @@ export const EventDetail = () => {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Create Team Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newTeamName, setNewTeamName] = useState('');
   const [createTeamLoading, setCreateTeamLoading] = useState(false);
   const [createTeamError, setCreateTeamError] = useState('');
 
-  // Joining Team ID
   const [joiningTeamId, setJoiningTeamId] = useState(null);
 
-  // Load Event Details
-  const fetchEventDetails = async () => {
+  const fetchEventDetails = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
@@ -71,10 +62,9 @@ export const EventDetail = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
-  // Load Teams (using student-safe endpoint)
-  const fetchTeams = async () => {
+  const fetchTeams = useCallback(async () => {
     try {
       setTeamsLoading(true);
       const res = await axiosClient.get(`/teams/event/${id}/available`);
@@ -84,10 +74,9 @@ export const EventDetail = () => {
     } finally {
       setTeamsLoading(false);
     }
-  };
+  }, [id]);
 
-  // Load Leaderboard
-  const fetchLeaderboard = async () => {
+  const fetchLeaderboard = useCallback(async () => {
     try {
       setLeaderboardLoading(true);
       const res = await axiosClient.get(`/judging/leaderboard/${id}`);
@@ -97,7 +86,7 @@ export const EventDetail = () => {
     } finally {
       setLeaderboardLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchEventDetails();
@@ -105,9 +94,8 @@ export const EventDetail = () => {
       fetchTeams();
     }
     fetchLeaderboard();
-  }, [id, isAuthenticated]);
+  }, [fetchEventDetails, fetchTeams, fetchLeaderboard, isAuthenticated]);
 
-  // Create Team Submission
   const handleCreateTeamSubmit = async (e) => {
     e.preventDefault();
     if (!newTeamName.trim()) {
@@ -136,7 +124,6 @@ export const EventDetail = () => {
     }
   };
 
-  // Join Existing Team
   const handleJoinTeam = async (teamId, teamName) => {
     if (!isAuthenticated) {
       navigate('/login');
@@ -207,7 +194,7 @@ export const EventDetail = () => {
   if (error && !event) {
     return (
       <div className="max-w-xl mx-auto my-16 px-4 text-center">
-        <Alert type="error" title="Event Not Found" message={error} />
+        <Alert type="error" title="Event Unavailable" message={error} />
         <Link to="/events" className="mt-4 inline-block">
           <Button variant="outline" icon={ArrowLeft}>
             Back to Contests
@@ -223,15 +210,20 @@ export const EventDetail = () => {
   const format = event?.format || 'online';
   const tracks = Array.isArray(event?.tracks) ? event.tracks : [];
 
+  const isRegistrationClosed =
+    event?.status === 'completed' ||
+    (event?.registrationDeadline && new Date() > new Date(event.registrationDeadline));
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
-      {/* Back button */}
-      <Link to="/events" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors">
+      <Link
+        to="/events"
+        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors"
+      >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to All Competitions</span>
       </Link>
 
-      {/* Global Alerts */}
       {successMsg && (
         <Alert
           type="success"
@@ -254,29 +246,28 @@ export const EventDetail = () => {
       <Card glow className="p-6 sm:p-8 bg-slate-900/90 border-slate-800 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
           <div className="space-y-4 flex-1">
-            {/* Top Badges */}
             <div className="flex flex-wrap items-center gap-2">
               {getStatusBadge(event?.status)}
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-slate-950/80 text-slate-300 border border-slate-800 capitalize">
                 {getFormatIcon(format)}
                 {format} Format
               </span>
-              <Badge variant="neutral" size="sm">
-                Case Study 161
-              </Badge>
               {userTeamId && (
                 <Badge variant="student" size="sm">
                   ✓ You are Enrolled
                 </Badge>
               )}
+              {isRegistrationClosed && (
+                <Badge variant="danger" size="sm">
+                  Registration Closed
+                </Badge>
+              )}
             </div>
 
-            {/* Event Name */}
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">
               {event?.name}
             </h1>
 
-            {/* Key Parameters */}
             <div className="flex flex-wrap items-center gap-y-2 gap-x-5 text-xs text-slate-300">
               {event?.prizePool && (
                 <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-950/40 border border-amber-800/40 text-amber-300 font-bold">
@@ -288,12 +279,10 @@ export const EventDetail = () => {
                 <Users className="w-3.5 h-3.5 text-indigo-400" />
                 Max Team Size: <strong className="text-white">{event?.maxTeamSize} Coders</strong>
               </span>
-              <span>•</span>
               <span className="flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-amber-400" />
                 Organizer: <strong className="text-white">{event?.organizer?.name || 'Academic Faculty'}</strong>
               </span>
-              <span>•</span>
               {event?.registrationDeadline && (
                 <span className="flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-rose-400" />
@@ -307,24 +296,41 @@ export const EventDetail = () => {
               <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
                 <span className="text-slate-400 block text-[11px] mb-0.5">Registration Closes</span>
                 <span className="font-semibold text-slate-200">
-                  {event?.registrationDeadline ? new Date(event.registrationDeadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Open'}
+                  {event?.registrationDeadline
+                    ? new Date(event.registrationDeadline).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'Open'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
                 <span className="text-slate-400 block text-[11px] mb-0.5">Hackathon Begins</span>
                 <span className="font-semibold text-slate-200">
-                  {event?.startDate ? new Date(event.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA'}
+                  {event?.startDate
+                    ? new Date(event.startDate).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'TBA'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
                 <span className="text-slate-400 block text-[11px] mb-0.5">Final Submissions Due</span>
                 <span className="font-semibold text-slate-200">
-                  {event?.endDate ? new Date(event.endDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA'}
+                  {event?.endDate
+                    ? new Date(event.endDate).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'TBA'}
                 </span>
               </div>
             </div>
 
-            {/* Tracks Pills */}
             {tracks.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 <span className="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
@@ -353,7 +359,7 @@ export const EventDetail = () => {
                   variant="primary"
                   size="md"
                   icon={PlusCircle}
-                  disabled={!!userTeamId}
+                  disabled={!!userTeamId || isRegistrationClosed}
                   onClick={() => {
                     setCreateTeamError('');
                     setNewTeamName('');
@@ -361,13 +367,17 @@ export const EventDetail = () => {
                   }}
                   className="w-full shadow-lg shadow-indigo-600/20"
                 >
-                  {userTeamId ? 'Already Enrolled' : 'Create New Squad'}
+                  {userTeamId
+                    ? 'Already Enrolled'
+                    : isRegistrationClosed
+                    ? 'Registration Closed'
+                    : 'Create New Squad'}
                 </Button>
 
                 {userTeamId && (
-                  <Link to="/student" className="w-full">
+                  <Link to="/student/dashboard" className="w-full">
                     <Button variant="secondary" size="md" icon={FileCode} className="w-full">
-                      Submit Deliverables
+                      Go to Student Dashboard
                     </Button>
                   </Link>
                 )}
@@ -382,25 +392,23 @@ export const EventDetail = () => {
           </div>
         </div>
 
-        {/* Problem Statement & Themes Callout */}
         {event?.themes && (
           <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
             <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
               Theme & Problem Statement
             </span>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              {event.themes}
-            </p>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{event.themes}</p>
           </div>
         )}
       </Card>
 
       {/* Dual Tab Switcher */}
-      <div className="flex items-center gap-3 border-b border-slate-800 pb-2">
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 pb-2">
         <button
+          type="button"
           onClick={() => setActiveTab('squads')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'squads'
               ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
@@ -414,11 +422,12 @@ export const EventDetail = () => {
         </button>
 
         <button
+          type="button"
           onClick={() => {
             setActiveTab('leaderboard');
             fetchLeaderboard();
           }}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'leaderboard'
               ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
@@ -442,7 +451,7 @@ export const EventDetail = () => {
                 Active Squads & Available Spots
               </h2>
               <p className="text-xs text-slate-400 mt-1">
-                Teams registered for this competition. Students may join any team with open capacity.
+                Teams registered for this competition. Students may join any team with open capacity before the deadline.
               </p>
             </div>
 
@@ -451,9 +460,8 @@ export const EventDetail = () => {
             </Badge>
           </div>
 
-          {/* Not Signed In Notice */}
           {!isAuthenticated && (
-            <div className="p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/60 text-xs text-indigo-300 flex items-center justify-between gap-4">
+            <div className="p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/60 text-xs text-indigo-300 flex flex-wrap items-center justify-between gap-4">
               <span>Sign in as a student to form a team or join an open squad in this contest.</span>
               <Link to="/login" className="font-semibold underline shrink-0">
                 Sign In Now →
@@ -461,7 +469,6 @@ export const EventDetail = () => {
             </div>
           )}
 
-          {/* Squad Cards Grid */}
           {teamsLoading ? (
             <LoadingSpinner message="Loading squad roster..." />
           ) : teamsList.length === 0 ? (
@@ -469,9 +476,13 @@ export const EventDetail = () => {
               icon={Users}
               title="No squads created yet"
               description="Be the first to step up! Create a team and invite fellow collegiate coders to join."
-              actionText={isAuthenticated && isStudent && !userTeamId ? 'Create First Squad' : undefined}
+              actionText={
+                isAuthenticated && isStudent && !userTeamId && !isRegistrationClosed
+                  ? 'Create First Squad'
+                  : undefined
+              }
               onAction={
-                isAuthenticated && isStudent && !userTeamId
+                isAuthenticated && isStudent && !userTeamId && !isRegistrationClosed
                   ? () => {
                       setCreateTeamError('');
                       setNewTeamName('');
@@ -483,13 +494,17 @@ export const EventDetail = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {teamsList.map((team) => {
-                const isUserInThisTeam = userTeamId === team.id || userTeamId === team._id;
+                const tId = team.id || team._id;
+                const isUserInThisTeam = userTeamId === tId;
                 const isFull = team.isFull || team.memberCount >= team.maxTeamSize;
-                const percentFull = Math.min(100, Math.round((team.memberCount / team.maxTeamSize) * 100));
+                const percentFull = Math.min(
+                  100,
+                  Math.round((team.memberCount / team.maxTeamSize) * 100)
+                );
 
                 return (
                   <Card
-                    key={team.id || team._id}
+                    key={tId}
                     hoverEffect
                     glow={isUserInThisTeam}
                     className={`p-6 flex flex-col justify-between ${
@@ -516,14 +531,13 @@ export const EventDetail = () => {
                         )}
                       </div>
 
-                      <h3 className="text-lg font-bold text-white mb-2 leading-snug">
-                        {team.name}
-                      </h3>
+                      <h3 className="text-lg font-bold text-white mb-2 leading-snug">{team.name}</h3>
 
-                      {/* Capacity Progress Bar */}
                       <div className="space-y-1.5 my-4">
                         <div className="flex justify-between text-[11px] text-slate-400">
-                          <span>Capacity: {team.memberCount} / {team.maxTeamSize}</span>
+                          <span>
+                            Capacity: {team.memberCount} / {team.maxTeamSize}
+                          </span>
                           <span>{percentFull}%</span>
                         </div>
                         <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
@@ -542,9 +556,7 @@ export const EventDetail = () => {
                     </div>
 
                     <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between">
-                      <span className="text-[10px] text-slate-500">
-                        Safe Roster Guard
-                      </span>
+                      <span className="text-[10px] text-slate-500">Capacity Enforced</span>
 
                       {isAuthenticated && isStudent ? (
                         isUserInThisTeam ? (
@@ -555,20 +567,28 @@ export const EventDetail = () => {
                           <Button
                             variant="primary"
                             size="sm"
-                            disabled={isFull || !!userTeamId || joiningTeamId === team.id}
-                            isLoading={joiningTeamId === team.id}
-                            onClick={() => handleJoinTeam(team.id || team._id, team.name)}
+                            disabled={
+                              isFull || !!userTeamId || isRegistrationClosed || joiningTeamId === tId
+                            }
+                            isLoading={joiningTeamId === tId}
+                            onClick={() => handleJoinTeam(tId, team.name)}
                           >
-                            {isFull ? 'Full' : userTeamId ? 'In Other Team' : 'Join Squad'}
+                            {isFull
+                              ? 'Full'
+                              : isRegistrationClosed
+                              ? 'Closed'
+                              : userTeamId
+                              ? 'In Other Team'
+                              : 'Join Squad'}
                           </Button>
                         )
-                      ) : (
+                      ) : !isAuthenticated ? (
                         <Link to="/login">
                           <Button variant="outline" size="sm">
                             Sign In
                           </Button>
                         </Link>
-                      )}
+                      ) : null}
                     </div>
                   </Card>
                 );
@@ -616,6 +636,7 @@ export const EventDetail = () => {
                 const isTop1 = entry.rank === 1;
                 const isTop2 = entry.rank === 2;
                 const isTop3 = entry.rank === 3;
+                const breakdown = entry.criteriaAverages || entry.scores?.[0];
 
                 return (
                   <Card
@@ -632,7 +653,6 @@ export const EventDetail = () => {
                     }`}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                      {/* Left: Rank & Project Info */}
                       <div className="flex items-start gap-4">
                         <div
                           className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shrink-0 ${
@@ -663,9 +683,7 @@ export const EventDetail = () => {
                             )}
                           </div>
 
-                          <h3 className="text-lg font-bold text-indigo-300">
-                            {entry.title}
-                          </h3>
+                          <h3 className="text-lg font-bold text-indigo-300">{entry.title}</h3>
 
                           {entry.description && (
                             <p className="text-xs text-slate-400 max-w-2xl line-clamp-2">
@@ -674,11 +692,11 @@ export const EventDetail = () => {
                           )}
 
                           <div className="flex flex-wrap items-center gap-3 pt-1">
-                            {entry.githubUrl && (
+                            {isSafeHttpUrl(entry.githubUrl) && (
                               <a
                                 href={entry.githubUrl}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white transition-colors"
                               >
                                 <GitBranch className="w-3.5 h-3.5" />
@@ -686,11 +704,11 @@ export const EventDetail = () => {
                                 <ExternalLink className="w-3 h-3 text-slate-500" />
                               </a>
                             )}
-                            {entry.demoUrl && (
+                            {isSafeHttpUrl(entry.demoUrl) && (
                               <a
                                 href={entry.demoUrl}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
                               >
                                 <Globe className="w-3.5 h-3.5" />
@@ -702,9 +720,7 @@ export const EventDetail = () => {
                         </div>
                       </div>
 
-                      {/* Right: Scores & Criteria Breakdown */}
                       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 self-start lg:self-auto shrink-0 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
-                        {/* Overall Score Badge */}
                         <div className="text-center sm:pr-4 sm:border-r border-slate-800">
                           <span className="block text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
                             Total Score
@@ -715,35 +731,35 @@ export const EventDetail = () => {
                           <span className="text-xs text-slate-500 font-semibold"> / 100</span>
                         </div>
 
-                        {/* Breakdown */}
-                        {entry.scores && entry.scores[0] && (
+                        {breakdown && (
                           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                             <div>
                               <span className="text-slate-400">Innovation:</span>{' '}
-                              <strong className="text-white">{entry.scores[0].innovation}/25</strong>
+                              <strong className="text-white">{breakdown.innovation}/25</strong>
                             </div>
                             <div>
                               <span className="text-slate-400">Technical:</span>{' '}
-                              <strong className="text-white">{entry.scores[0].technicalImplementation}/25</strong>
+                              <strong className="text-white">{breakdown.technicalImplementation}/25</strong>
                             </div>
                             <div>
                               <span className="text-slate-400">Design & UX:</span>{' '}
-                              <strong className="text-white">{entry.scores[0].designAndUx}/25</strong>
+                              <strong className="text-white">{breakdown.designAndUx}/25</strong>
                             </div>
                             <div>
                               <span className="text-slate-400">Presentation:</span>{' '}
-                              <strong className="text-white">{entry.scores[0].presentation}/25</strong>
+                              <strong className="text-white">{breakdown.presentation}/25</strong>
                             </div>
                           </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Judge Feedback Snippet */}
                     {entry.scores && entry.scores[0]?.feedback && (
                       <div className="mt-4 pt-3 border-t border-slate-800/80 text-xs text-slate-300 italic flex items-start gap-2">
-                        <span className="font-semibold text-amber-400 not-italic shrink-0">Faculty Evaluation:</span>
-                        <span>"{entry.scores[0].feedback}"</span>
+                        <span className="font-semibold text-amber-400 not-italic shrink-0">
+                          Faculty Evaluation:
+                        </span>
+                        <span>&ldquo;{entry.scores[0].feedback}&rdquo;</span>
                       </div>
                     )}
                   </Card>
@@ -763,7 +779,8 @@ export const EventDetail = () => {
       >
         <form onSubmit={handleCreateTeamSubmit} className="space-y-4">
           <p className="text-xs text-slate-400">
-            You will be designated as the team creator and registered as Member #1. Maximum team size for this event is <strong>{event?.maxTeamSize} members</strong>.
+            You will be designated as the team creator and registered as Member #1. Maximum team size for this event is{' '}
+            <strong>{event?.maxTeamSize} members</strong>.
           </p>
 
           {createTeamError && (
@@ -776,10 +793,14 @@ export const EventDetail = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="eventdetail-team-name"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Team / Squad Name
             </label>
             <input
+              id="eventdetail-team-name"
               type="text"
               required
               value={newTeamName}

@@ -1,11 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Calendar,
   Users,
   Trophy,
-  ExternalLink,
-  Sparkles,
   Search,
   ArrowRight,
   SlidersHorizontal,
@@ -17,6 +15,8 @@ import {
   Tag,
   Filter,
   RotateCcw,
+  RefreshCw,
+  AlertTriangle,
 } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
@@ -29,27 +29,30 @@ export const Events = () => {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isDbDown, setIsDbDown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFormat, setSelectedFormat] = useState('all'); // 'all' | 'online' | 'offline' | 'hybrid'
-  const [selectedStatus, setSelectedStatus] = useState('all'); // 'all' | 'open' | 'live' | 'upcoming' | 'completed'
-  const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'oldest' | 'size-desc' | 'size-asc'
+  const [selectedFormat, setSelectedFormat] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
+
+  const fetchEvents = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      setIsDbDown(false);
+      const res = await axiosClient.get('/events');
+      setEvents(res.data?.events || []);
+    } catch (err) {
+      setError(err.message || 'Failed to fetch competitions from backend');
+      setIsDbDown(Boolean(err.isDbUnavailable || err.status === 503));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        setLoading(true);
-        setError('');
-        const res = await axiosClient.get('/events');
-        setEvents(res.data?.events || []);
-      } catch (err) {
-        setError(err.message || 'Failed to fetch competitions from backend');
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchEvents();
-  }, []);
+  }, [fetchEvents]);
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -60,7 +63,6 @@ export const Events = () => {
 
   const filteredEvents = events
     .filter((e) => {
-      // Search text match
       const query = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !query ||
@@ -69,10 +71,7 @@ export const Events = () => {
         (Array.isArray(e.tracks) && e.tracks.some((t) => t.toLowerCase().includes(query))) ||
         (e.themes && e.themes.toLowerCase().includes(query));
 
-      // Format filter match
       const matchesFormat = selectedFormat === 'all' || e.format === selectedFormat;
-
-      // Status filter match
       const eventStatus = e.status || 'open';
       const matchesStatus = selectedStatus === 'all' || eventStatus === selectedStatus;
 
@@ -83,6 +82,9 @@ export const Events = () => {
       if (sortBy === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt);
       if (sortBy === 'size-desc') return (b.maxTeamSize || 0) - (a.maxTeamSize || 0);
       if (sortBy === 'size-asc') return (a.maxTeamSize || 0) - (b.maxTeamSize || 0);
+      if (sortBy === 'deadline') {
+        return new Date(a.registrationDeadline || 0) - new Date(b.registrationDeadline || 0);
+      }
       return 0;
     });
 
@@ -159,10 +161,13 @@ export const Events = () => {
       {/* Search & Multi-Filter Control Bar */}
       <div className="space-y-4 bg-slate-900/60 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-xl">
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          {/* Search Box */}
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <label htmlFor="event-search" className="sr-only">
+              Search contests
+            </label>
             <input
+              id="event-search"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -171,17 +176,20 @@ export const Events = () => {
             />
           </div>
 
-          {/* Sort Selector */}
           <div className="flex items-center gap-2 shrink-0">
             <SlidersHorizontal className="w-4 h-4 text-slate-400 shrink-0" />
-            <span className="text-xs text-slate-400 whitespace-nowrap">Sort:</span>
+            <label htmlFor="event-sort" className="text-xs text-slate-400 whitespace-nowrap">
+              Sort:
+            </label>
             <select
+              id="event-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
             >
               <option value="newest">Recently Published</option>
               <option value="oldest">Earliest Published</option>
+              <option value="deadline">Upcoming Deadline</option>
               <option value="size-desc">Team Size: Large to Small</option>
               <option value="size-asc">Team Size: Small to Large</option>
             </select>
@@ -198,8 +206,9 @@ export const Events = () => {
             {['all', 'online', 'offline', 'hybrid'].map((fmt) => (
               <button
                 key={fmt}
+                type="button"
                 onClick={() => setSelectedFormat(fmt)}
-                className={`px-3 py-1 rounded-lg capitalize font-medium transition-all ${
+                className={`px-3 py-1 rounded-lg capitalize font-medium transition-all cursor-pointer ${
                   selectedFormat === fmt
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
                     : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
@@ -209,14 +218,15 @@ export const Events = () => {
               </button>
             ))}
 
-            <span className="text-slate-600 mx-1">|</span>
+            <span className="text-slate-600 mx-1 hidden sm:inline">|</span>
 
             <span className="text-slate-400 font-medium mr-1">Status:</span>
             {['all', 'open', 'live', 'upcoming', 'completed'].map((st) => (
               <button
                 key={st}
+                type="button"
                 onClick={() => setSelectedStatus(st)}
-                className={`px-3 py-1 rounded-lg capitalize font-medium transition-all ${
+                className={`px-3 py-1 rounded-lg capitalize font-medium transition-all cursor-pointer ${
                   selectedStatus === st
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
                     : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
@@ -229,8 +239,9 @@ export const Events = () => {
 
           {(searchQuery || selectedFormat !== 'all' || selectedStatus !== 'all' || sortBy !== 'newest') && (
             <button
+              type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-400 transition-colors ml-auto"
+              className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-400 transition-colors ml-auto cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Filters</span>
@@ -243,12 +254,17 @@ export const Events = () => {
       {loading ? (
         <LoadingSpinner message="Querying live contests from backend..." />
       ) : error ? (
-        <div className="p-6 rounded-2xl bg-amber-950/30 border border-amber-800/60 text-center max-w-lg mx-auto">
-          <p className="text-amber-300 font-semibold mb-1">Backend Notice</p>
-          <p className="text-xs text-amber-200/80 mb-3">{error}</p>
-          <p className="text-xs text-slate-400">
-            Verify that your Node.js backend server is running on port 5000.
+        <div className="p-6 rounded-2xl bg-amber-950/30 border border-amber-800/60 text-center max-w-xl mx-auto space-y-3">
+          <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
+          <p className="text-amber-300 font-semibold">
+            {isDbDown ? 'Database Connection Unavailable' : 'Unable to Load Competitions'}
           </p>
+          <p className="text-xs text-amber-100/90 leading-relaxed">{error}</p>
+          <div className="pt-1">
+            <Button variant="outline" size="sm" icon={RefreshCw} onClick={fetchEvents}>
+              Retry Connection
+            </Button>
+          </div>
         </div>
       ) : filteredEvents.length === 0 ? (
         <EmptyState
@@ -285,7 +301,6 @@ export const Events = () => {
                 className="flex flex-col justify-between p-6 bg-slate-900/80 border-slate-800/80"
               >
                 <div>
-                  {/* Top Badges */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-950/80 text-slate-300 border border-slate-800 capitalize">
                       {getFormatIcon(format)}
@@ -294,8 +309,7 @@ export const Events = () => {
                     {getStatusBadge(status)}
                   </div>
 
-                  {/* Title & Prize Pool */}
-                  <h3 className="text-lg font-bold text-white mb-2 leading-snug group-hover:text-indigo-400 transition-colors">
+                  <h3 className="text-lg font-bold text-white mb-2 leading-snug">
                     {event.name}
                   </h3>
 
@@ -306,7 +320,6 @@ export const Events = () => {
                     </div>
                   )}
 
-                  {/* Organizer */}
                   <p className="text-xs text-slate-400 mb-3 flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 text-indigo-400" />
                     Organizer:{' '}
@@ -315,7 +328,6 @@ export const Events = () => {
                     </strong>
                   </p>
 
-                  {/* Tracks */}
                   {tracks.length > 0 && (
                     <div className="space-y-1.5 mb-4">
                       <div className="flex items-center gap-1 text-[11px] text-slate-400 font-medium">
@@ -341,7 +353,6 @@ export const Events = () => {
                   )}
                 </div>
 
-                {/* Card Footer */}
                 <div className="pt-4 border-t border-slate-800/80 space-y-3">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
                     <span className="flex items-center gap-1">

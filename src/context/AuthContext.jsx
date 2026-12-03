@@ -1,7 +1,14 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axiosClient from '../api/axiosClient';
 
 const AuthContext = createContext(null);
+
+const clearStoredAuth = () => {
+  localStorage.removeItem('codearena_token');
+  localStorage.removeItem('codearena_user');
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
@@ -18,8 +25,30 @@ export const AuthProvider = ({ children }) => {
   });
 
   const [loading, setLoading] = useState(true);
+  const [sessionNotice, setSessionNotice] = useState('');
 
-  // Validate and restore session on page mount/refresh
+  const logout = useCallback(() => {
+    clearStoredAuth();
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  // Listen for 401 unauthorized events from Axios interceptor
+  useEffect(() => {
+    const handleUnauthorized = (event) => {
+      clearStoredAuth();
+      setToken(null);
+      setUser(null);
+      setSessionNotice(
+        event?.detail?.message || 'Your session has expired. Please sign in again.'
+      );
+    };
+
+    window.addEventListener('codearena:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('codearena:unauthorized', handleUnauthorized);
+  }, []);
+
+  // Validate and restore session on mount
   useEffect(() => {
     const restoreSession = async () => {
       const storedToken = localStorage.getItem('codearena_token') || localStorage.getItem('token');
@@ -37,7 +66,6 @@ export const AuthProvider = ({ children }) => {
         const parsed = JSON.parse(storedUser);
         setUser(parsed);
 
-        // Verify token with backend /api/auth/me to refresh role and verify active status
         const res = await axiosClient.get('/auth/me');
         if (res.data?.user) {
           setUser(res.data.user);
@@ -45,12 +73,8 @@ export const AuthProvider = ({ children }) => {
         }
       } catch (err) {
         console.warn('Session verification notice:', err.message || err);
-        // If expired or unauthorized, clear storage
         if (err.status === 401 || err.response?.status === 401) {
-          localStorage.removeItem('codearena_token');
-          localStorage.removeItem('codearena_user');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
+          clearStoredAuth();
           setToken(null);
           setUser(null);
         }
@@ -69,15 +93,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
-  };
-
-  const logout = () => {
-    localStorage.removeItem('codearena_token');
-    localStorage.removeItem('codearena_user');
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setToken(null);
-    setUser(null);
+    setSessionNotice('');
   };
 
   const updateUser = (updatedFields) => {
@@ -85,6 +101,8 @@ export const AuthProvider = ({ children }) => {
     setUser(updated);
     localStorage.setItem('codearena_user', JSON.stringify(updated));
   };
+
+  const clearSessionNotice = () => setSessionNotice('');
 
   const isAuthenticated = !!token && !!user;
   const isOrganizer = user?.role === 'organizer';
@@ -98,6 +116,8 @@ export const AuthProvider = ({ children }) => {
         token,
         role: user?.role || null,
         loading,
+        sessionNotice,
+        clearSessionNotice,
         isAuthenticated,
         isOrganizer,
         isStudent,

@@ -1,24 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users,
   Calendar,
   PlusCircle,
-  Trophy,
   ChevronDown,
   ChevronUp,
   CheckCircle2,
   ExternalLink,
-  ArrowRight,
-  Clock,
   Send,
   GitBranch,
   Globe,
   Award,
   FileCode,
   Edit,
-  AlertCircle,
   Tag,
+  LogOut,
+  Crown,
+  UserCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -28,32 +28,30 @@ import Alert from '../components/ui/Alert';
 import Modal from '../components/ui/Modal';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EmptyState from '../components/ui/EmptyState';
-import axiosClient from '../api/axiosClient';
+import axiosClient, { isSafeHttpUrl } from '../api/axiosClient';
 
 export const StudentDashboard = () => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('hackathons'); // 'hackathons' | 'submissions'
+  const [activeTab, setActiveTab] = useState('hackathons'); // 'hackathons' | 'squads' | 'submissions'
 
   const [events, setEvents] = useState([]);
+  const [myTeams, setMyTeams] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Expandable team browsing
   const [expandedEventId, setExpandedEventId] = useState(null);
   const [eventTeams, setEventTeams] = useState({});
   const [teamsLoading, setTeamsLoading] = useState({});
 
-  // Create Team Modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [activeEventForTeam, setActiveEventForTeam] = useState(null);
   const [newTeamName, setNewTeamName] = useState('');
   const [createTeamLoading, setCreateTeamLoading] = useState(false);
   const [createTeamError, setCreateTeamError] = useState('');
 
-  // Project Submission Modal
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [activeEventForSubmission, setActiveEventForSubmission] = useState(null);
   const [activeTeamIdForSubmission, setActiveTeamIdForSubmission] = useState('');
@@ -67,7 +65,6 @@ export const StudentDashboard = () => {
   const [submitLoading, setSubmitLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  // Edit Submission Modal
   const [isEditSubModalOpen, setIsEditSubModalOpen] = useState(false);
   const [editingSubId, setEditingSubId] = useState(null);
   const [editSubForm, setEditSubForm] = useState({
@@ -80,48 +77,10 @@ export const StudentDashboard = () => {
   const [editSubLoading, setEditSubLoading] = useState(false);
   const [editSubError, setEditSubError] = useState('');
 
-  // Joining Team ID
   const [joiningTeamId, setJoiningTeamId] = useState(null);
+  const [leavingTeamId, setLeavingTeamId] = useState(null);
 
-  // Load all events
-  const fetchEvents = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const res = await axiosClient.get('/events');
-      const fetchedEvents = res.data?.events || [];
-      setEvents(fetchedEvents);
-
-      fetchedEvents.forEach((ev) => {
-        fetchTeamsForEvent(ev._id);
-      });
-    } catch (err) {
-      setError(err.data?.message || err.message || 'Failed to fetch competitions');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Load student submissions
-  const fetchSubmissions = async () => {
-    try {
-      setSubmissionsLoading(true);
-      const res = await axiosClient.get('/submissions/my');
-      setSubmissions(res.data?.submissions || []);
-    } catch (err) {
-      console.error('Error fetching submissions:', err);
-    } finally {
-      setSubmissionsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchEvents();
-    fetchSubmissions();
-  }, []);
-
-  // Fetch safe team list for an event
-  const fetchTeamsForEvent = async (eventId) => {
+  const fetchTeamsForEvent = useCallback(async (eventId) => {
     try {
       setTeamsLoading((prev) => ({ ...prev, [eventId]: true }));
       const res = await axiosClient.get(`/teams/event/${eventId}/available`);
@@ -134,20 +93,42 @@ export const StudentDashboard = () => {
     } finally {
       setTeamsLoading((prev) => ({ ...prev, [eventId]: false }));
     }
-  };
+  }, []);
+
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      setSubmissionsLoading(true);
+      const [eventsRes, myTeamsRes, subsRes] = await Promise.all([
+        axiosClient.get('/events'),
+        axiosClient.get('/teams/my'),
+        axiosClient.get('/submissions/my'),
+      ]);
+      setEvents(eventsRes.data?.events || []);
+      setMyTeams(myTeamsRes.data?.teams || []);
+      setSubmissions(subsRes.data?.submissions || []);
+    } catch (err) {
+      setError(err.data?.message || err.message || 'Failed to load dashboard data');
+    } finally {
+      setLoading(false);
+      setSubmissionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   const toggleEventExpansion = (eventId) => {
     if (expandedEventId === eventId) {
       setExpandedEventId(null);
     } else {
       setExpandedEventId(eventId);
-      if (!eventTeams[eventId]) {
-        fetchTeamsForEvent(eventId);
-      }
+      fetchTeamsForEvent(eventId);
     }
   };
 
-  // Open Create Team Modal
   const handleOpenCreateModal = (event) => {
     setActiveEventForTeam(event);
     setNewTeamName('');
@@ -155,7 +136,6 @@ export const StudentDashboard = () => {
     setIsCreateModalOpen(true);
   };
 
-  // Submit Create Team
   const handleCreateTeamSubmit = async (e) => {
     e.preventDefault();
     if (!newTeamName.trim() || !activeEventForTeam) {
@@ -173,7 +153,7 @@ export const StudentDashboard = () => {
 
       setSuccessMsg(`Squad "${newTeamName.trim()}" created successfully! You are registered as member #1.`);
       setIsCreateModalOpen(false);
-      await fetchTeamsForEvent(activeEventForTeam._id);
+      await Promise.all([fetchDashboardData(), fetchTeamsForEvent(activeEventForTeam._id)]);
     } catch (err) {
       setCreateTeamError(
         err.data?.message || err.message || 'Failed to create team. You may already be registered in this event.'
@@ -183,14 +163,13 @@ export const StudentDashboard = () => {
     }
   };
 
-  // Join Existing Team
   const handleJoinTeam = async (teamId, eventId, teamName) => {
     try {
       setJoiningTeamId(teamId);
       setError('');
       await axiosClient.post(`/teams/${teamId}/join`);
       setSuccessMsg(`Congratulations! You have joined team "${teamName}".`);
-      await fetchTeamsForEvent(eventId);
+      await Promise.all([fetchDashboardData(), fetchTeamsForEvent(eventId)]);
     } catch (err) {
       setError(
         err.data?.message || err.message || 'Failed to join team. Maximum team capacity may have been reached.'
@@ -200,7 +179,21 @@ export const StudentDashboard = () => {
     }
   };
 
-  // Open Project Submission Modal
+  const handleLeaveTeam = async (teamId, teamName, eventId) => {
+    try {
+      setLeavingTeamId(teamId);
+      setError('');
+      const res = await axiosClient.delete(`/teams/${teamId}/leave`);
+      setSuccessMsg(res.data?.message || `Left squad "${teamName}".`);
+      await fetchDashboardData();
+      if (eventId) await fetchTeamsForEvent(eventId);
+    } catch (err) {
+      setError(err.data?.message || err.message || 'Failed to leave squad.');
+    } finally {
+      setLeavingTeamId(null);
+    }
+  };
+
   const handleOpenSubmitModal = (event, userTeamId) => {
     setActiveEventForSubmission(event);
     setActiveTeamIdForSubmission(userTeamId);
@@ -215,7 +208,6 @@ export const StudentDashboard = () => {
     setIsSubmitModalOpen(true);
   };
 
-  // Handle Project Submission Submit
   const handleProjectSubmit = async (e) => {
     e.preventDefault();
     if (!submitForm.title.trim() || !submitForm.description.trim() || !submitForm.githubUrl.trim()) {
@@ -238,7 +230,7 @@ export const StudentDashboard = () => {
 
       setSuccessMsg(`Project "${submitForm.title.trim()}" submitted successfully!`);
       setIsSubmitModalOpen(false);
-      await fetchSubmissions();
+      await fetchDashboardData();
       setActiveTab('submissions');
     } catch (err) {
       setSubmitError(
@@ -249,7 +241,6 @@ export const StudentDashboard = () => {
     }
   };
 
-  // Open Edit Submission Modal
   const handleOpenEditSubModal = (sub) => {
     setEditingSubId(sub._id);
     setEditSubForm({
@@ -263,7 +254,6 @@ export const StudentDashboard = () => {
     setIsEditSubModalOpen(true);
   };
 
-  // Handle Edit Submission Submit
   const handleEditSubSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -279,7 +269,7 @@ export const StudentDashboard = () => {
 
       setSuccessMsg('Project submission updated successfully!');
       setIsEditSubModalOpen(false);
-      await fetchSubmissions();
+      await fetchDashboardData();
     } catch (err) {
       setEditSubError(
         err.data?.message || err.message || 'Failed to update submission.'
@@ -289,29 +279,37 @@ export const StudentDashboard = () => {
     }
   };
 
-  const enrolledEvents = events.filter((ev) => eventTeams[ev._id]?.userTeamId);
+  // Map enrolled team by event ID from authoritative /teams/my
+  const teamByEventId = {};
+  myTeams.forEach((t) => {
+    if (t.event?._id) {
+      teamByEventId[t.event._id] = t;
+    }
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-800">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <Badge variant="student" dot size="sm">
               Student Workspace
             </Badge>
-            <span className="text-xs text-slate-400">Welcome, <strong className="text-slate-200">{user?.name}</strong></span>
+            <span className="text-xs text-slate-400">
+              Welcome, <strong className="text-slate-200">{user?.name}</strong>
+            </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             Student Hackathon Dashboard
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Manage your contest enrollments, assemble squads, and submit hackathon projects.
+            Manage your contest enrollments, assemble squads, and submit hackathon deliverables.
           </p>
         </div>
 
         {/* Dashboard Tabs */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl self-start lg:self-auto">
           <button
             type="button"
             onClick={() => setActiveTab('hackathons')}
@@ -321,7 +319,18 @@ export const StudentDashboard = () => {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Contests & Squads ({events.length})
+            Available Contests ({events.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('squads')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'squads'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            My Squads ({myTeams.length})
           </button>
           <button
             type="button"
@@ -332,12 +341,11 @@ export const StudentDashboard = () => {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            My Submissions ({submissions.length})
+            Submissions ({submissions.length})
           </button>
         </div>
       </div>
 
-      {/* Global Alerts */}
       {successMsg && (
         <Alert
           type="success"
@@ -353,22 +361,28 @@ export const StudentDashboard = () => {
           title="Notice"
           message={error}
           onClose={() => setError('')}
-        />
+        >
+          <div className="mt-2">
+            <Button variant="outline" size="sm" icon={RefreshCw} onClick={fetchDashboardData}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
       )}
 
       {/* Quick Summary Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
             Enrolled Squads
           </div>
-          <div className="text-2xl font-black text-indigo-400">{enrolledEvents.length}</div>
-          <div className="text-[10px] text-slate-500 mt-1">Active competitions</div>
+          <div className="text-2xl font-black text-indigo-400">{myTeams.length}</div>
+          <div className="text-[10px] text-slate-500 mt-1">Active registrations</div>
         </Card>
 
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-            Project Submissions
+            Submissions
           </div>
           <div className="text-2xl font-black text-violet-400">{submissions.length}</div>
           <div className="text-[10px] text-slate-500 mt-1">Submitted for judging</div>
@@ -376,10 +390,10 @@ export const StudentDashboard = () => {
 
         <Card className="p-4 bg-slate-900/80 border-slate-800">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-            Available Contests
+            Published Contests
           </div>
           <div className="text-2xl font-black text-white">{events.length}</div>
-          <div className="text-[10px] text-slate-500 mt-1">Open hackathons</div>
+          <div className="text-[10px] text-slate-500 mt-1">Total platform events</div>
         </Card>
 
         <Card className="p-4 bg-slate-900/80 border-slate-800">
@@ -393,13 +407,13 @@ export const StudentDashboard = () => {
         </Card>
       </div>
 
-      {/* TAB 1: CONTESTS & SQUADS */}
+      {/* TAB 1: AVAILABLE CONTESTS */}
       {activeTab === 'hackathons' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Calendar className="w-5 h-5 text-indigo-400" />
-              Available Hackathons & Squad Rosters
+              Available Hackathons & Squad Browser
             </h2>
           </div>
 
@@ -417,13 +431,20 @@ export const StudentDashboard = () => {
                 const isExpanded = expandedEventId === event._id;
                 const teamsData = eventTeams[event._id];
                 const isTeamsLoading = teamsLoading[event._id];
-                const userTeamId = teamsData?.userTeamId;
+                const enrolledSquad = teamByEventId[event._id];
+                const userTeamId = enrolledSquad?._id || teamsData?.userTeamId;
                 const teamsList = teamsData?.teams || [];
 
-                // Check if student team already submitted for this event
                 const existingSub = submissions.find(
                   (s) => s.event?._id === event._id || s.event === event._id
                 );
+
+                const isRegistrationClosed =
+                  event.status === 'completed' ||
+                  (event.registrationDeadline && new Date() > new Date(event.registrationDeadline));
+                const isSubmissionClosed =
+                  event.status === 'completed' ||
+                  (event.endDate && new Date() > new Date(event.endDate));
 
                 return (
                   <Card
@@ -433,22 +454,19 @@ export const StudentDashboard = () => {
                       userTeamId ? 'border-indigo-600/60 ring-1 ring-indigo-500/20' : 'border-slate-800'
                     }`}
                   >
-                    {/* Event Summary Row */}
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-lg font-bold text-white leading-snug">
-                            {event.name}
-                          </h3>
+                          <h3 className="text-lg font-bold text-white leading-snug">{event.name}</h3>
                           <Badge variant="neutral" size="sm" className="capitalize">
                             {event.format || 'Online'}
                           </Badge>
                           <Badge variant="open" dot size="sm" className="capitalize">
                             {event.status || 'Open'}
                           </Badge>
-                          {userTeamId && (
+                          {enrolledSquad && (
                             <Badge variant="student" size="sm">
-                              ✓ Enrolled Squad
+                              ✓ Squad: {enrolledSquad.name}
                             </Badge>
                           )}
                           {existingSub && (
@@ -462,20 +480,25 @@ export const StudentDashboard = () => {
                           <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
                             Prize Pool: <strong className="text-emerald-400">{event.prizePool || '$5,000'}</strong>
                           </span>
-                          <span>•</span>
                           <span>Max Team: <strong>{event.maxTeamSize}</strong></span>
-                          <span>•</span>
                           <span>
-                            Deadline: <strong>{event.registrationDeadline ? new Date(event.registrationDeadline).toLocaleDateString() : 'Active'}</strong>
+                            Deadline:{' '}
+                            <strong>
+                              {event.registrationDeadline
+                                ? new Date(event.registrationDeadline).toLocaleDateString()
+                                : 'Open'}
+                            </strong>
                           </span>
-                          <span>•</span>
-                          <span>Organizer: <strong className="text-slate-300">{event.organizer?.name || 'Faculty'}</strong></span>
+                          <span>
+                            Organizer: <strong className="text-slate-300">{event.organizer?.name || 'Faculty'}</strong>
+                          </span>
                         </div>
 
-                        {/* Tracks Pills */}
                         {event.tracks && event.tracks.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                            <span className="text-[10px] uppercase font-semibold text-slate-500">Tracks:</span>
+                            <span className="text-[10px] uppercase font-semibold text-slate-500">
+                              Tracks:
+                            </span>
                             {event.tracks.map((track, tIdx) => (
                               <span
                                 key={tIdx}
@@ -509,13 +532,14 @@ export const StudentDashboard = () => {
                             variant="primary"
                             size="sm"
                             icon={PlusCircle}
+                            disabled={isRegistrationClosed}
                             onClick={() => handleOpenCreateModal(event)}
                           >
-                            Create Squad
+                            {isRegistrationClosed ? 'Closed' : 'Create Squad'}
                           </Button>
                         )}
 
-                        {userTeamId && !existingSub && (
+                        {userTeamId && !existingSub && !isSubmissionClosed && (
                           <Button
                             variant="primary"
                             size="sm"
@@ -529,10 +553,9 @@ export const StudentDashboard = () => {
                       </div>
                     </div>
 
-                    {/* Expanded Teams Drawer */}
                     {isExpanded && (
                       <div className="mt-6 pt-6 border-t border-slate-800 space-y-4">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
                             <Users className="w-4 h-4 text-indigo-400" />
                             Squads in this Competition ({teamsList.length})
@@ -540,7 +563,7 @@ export const StudentDashboard = () => {
                           {userTeamId && (
                             <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              You are registered in this competition
+                              Enrolled in {enrolledSquad?.name || 'Squad'}
                             </span>
                           )}
                         </div>
@@ -555,7 +578,7 @@ export const StudentDashboard = () => {
                             <p className="text-[11px] text-slate-400 mb-3">
                               Step up as squad leader and form the first team.
                             </p>
-                            {!userTeamId && (
+                            {!userTeamId && !isRegistrationClosed && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -569,12 +592,13 @@ export const StudentDashboard = () => {
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             {teamsList.map((team) => {
-                              const isUserInThisTeam = userTeamId === team.id || userTeamId === team._id;
+                              const tId = team.id || team._id;
+                              const isUserInThisTeam = userTeamId === tId;
                               const isFull = team.isFull || team.memberCount >= team.maxTeamSize;
 
                               return (
                                 <div
-                                  key={team.id || team._id}
+                                  key={tId}
                                   className={`p-4 rounded-xl border transition-all ${
                                     isUserInThisTeam
                                       ? 'bg-indigo-950/40 border-indigo-500/80 ring-1 ring-indigo-500/30'
@@ -617,11 +641,22 @@ export const StudentDashboard = () => {
                                       <Button
                                         variant="primary"
                                         size="sm"
-                                        disabled={isFull || !!userTeamId || joiningTeamId === team.id}
-                                        isLoading={joiningTeamId === team.id}
-                                        onClick={() => handleJoinTeam(team.id || team._id, event._id, team.name)}
+                                        disabled={
+                                          isFull ||
+                                          !!userTeamId ||
+                                          isRegistrationClosed ||
+                                          joiningTeamId === tId
+                                        }
+                                        isLoading={joiningTeamId === tId}
+                                        onClick={() => handleJoinTeam(tId, event._id, team.name)}
                                       >
-                                        {isFull ? 'Full' : userTeamId ? 'In Team' : 'Join'}
+                                        {isFull
+                                          ? 'Full'
+                                          : isRegistrationClosed
+                                          ? 'Closed'
+                                          : userTeamId
+                                          ? 'In Team'
+                                          : 'Join'}
                                       </Button>
                                     )}
                                   </div>
@@ -640,7 +675,118 @@ export const StudentDashboard = () => {
         </div>
       )}
 
-      {/* TAB 2: MY PROJECT SUBMISSIONS */}
+      {/* TAB 2: MY SQUADS & TEAMMATES */}
+      {activeTab === 'squads' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Users className="w-5 h-5 text-indigo-400" />
+              My Registered Competitions & Squads ({myTeams.length})
+            </h2>
+          </div>
+
+          {loading ? (
+            <LoadingSpinner message="Loading your registered squads..." />
+          ) : myTeams.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="You have not joined any squads yet"
+              description="Browse open competitions to create a new squad or join an existing team."
+              actionText="Browse Competitions"
+              onAction={() => setActiveTab('hackathons')}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {myTeams.map((squad) => (
+                <Card key={squad._id} glow className="p-6 bg-slate-900/80 border-slate-800 space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <h3 className="text-lg font-bold text-white">{squad.name}</h3>
+                        {squad.isLeader && (
+                          <Badge variant="organizer" size="sm">
+                            <Crown className="w-3 h-3 mr-1" /> Leader
+                          </Badge>
+                        )}
+                      </div>
+                      <Link
+                        to={`/events/${squad.event._id}`}
+                        className="text-xs text-indigo-400 hover:underline font-medium"
+                      >
+                        {squad.event.name}
+                      </Link>
+                    </div>
+
+                    <Badge variant="student" size="sm">
+                      {squad.memberCount} / {squad.maxTeamSize} Members
+                    </Badge>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                      Squad Roster
+                    </div>
+                    <div className="space-y-1.5">
+                      {squad.members.map((member) => (
+                        <div
+                          key={member.id}
+                          className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-xs"
+                        >
+                          <span className="flex items-center gap-2 text-slate-200 font-medium">
+                            <UserCircle className="w-4 h-4 text-indigo-400" />
+                            {member.name}
+                          </span>
+                          <span className="text-[10px] uppercase tracking-wider text-slate-400">
+                            {member.name === squad.leaderName ? 'Leader' : 'Member'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {squad.hasSubmission ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={FileCode}
+                          onClick={() => setActiveTab('submissions')}
+                        >
+                          View Submission
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          icon={Send}
+                          onClick={() => handleOpenSubmitModal(squad.event, squad._id)}
+                        >
+                          Submit Project
+                        </Button>
+                      )}
+                    </div>
+
+                    {!squad.hasSubmission && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={LogOut}
+                        isLoading={leavingTeamId === squad._id}
+                        onClick={() => handleLeaveTeam(squad._id, squad.name, squad.event._id)}
+                      >
+                        Leave Squad
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: MY PROJECT SUBMISSIONS */}
       {activeTab === 'submissions' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
@@ -656,7 +802,9 @@ export const StudentDashboard = () => {
             <EmptyState
               icon={FileCode}
               title="No project submissions yet"
-              description="To submit a project, enroll in a hackathon, form or join a squad, and click 'Submit Project' before the deadline."
+              description="Enroll in a hackathon, form or join a squad, and click 'Submit Project' before the deadline."
+              actionText="Browse Competitions"
+              onAction={() => setActiveTab('hackathons')}
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -672,7 +820,8 @@ export const StudentDashboard = () => {
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="text-xs font-semibold text-slate-400">
-                          {sub.event?.name} • Squad: <strong className="text-slate-200">{sub.team?.name}</strong>
+                          {sub.event?.name} • Squad:{' '}
+                          <strong className="text-slate-200">{sub.team?.name}</strong>
                         </span>
                         <Badge
                           variant={
@@ -689,9 +838,7 @@ export const StudentDashboard = () => {
                         </Badge>
                       </div>
 
-                      <h3 className="text-lg font-bold text-white mb-2 leading-snug">
-                        {sub.title}
-                      </h3>
+                      <h3 className="text-lg font-bold text-white mb-2 leading-snug">{sub.title}</h3>
 
                       <p className="text-xs text-slate-300 leading-relaxed mb-3 line-clamp-3">
                         {sub.description}
@@ -702,16 +849,18 @@ export const StudentDashboard = () => {
                           <Tag className="w-3 h-3" /> Track: {sub.track}
                         </span>
 
-                        <a
-                          href={sub.githubUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 transition-colors"
-                        >
-                          <GitBranch className="w-3 h-3" /> GitHub Repo
-                        </a>
+                        {isSafeHttpUrl(sub.githubUrl) && (
+                          <a
+                            href={sub.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 transition-colors"
+                          >
+                            <GitBranch className="w-3 h-3" /> GitHub Repo
+                          </a>
+                        )}
 
-                        {sub.demoUrl && (
+                        {isSafeHttpUrl(sub.demoUrl) && (
                           <a
                             href={sub.demoUrl}
                             target="_blank"
@@ -723,7 +872,6 @@ export const StudentDashboard = () => {
                         )}
                       </div>
 
-                      {/* Evaluated Score Card */}
                       {isEvaluated && (
                         <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-800/50 space-y-2.5">
                           <div className="flex items-center justify-between">
@@ -735,7 +883,7 @@ export const StudentDashboard = () => {
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-4 gap-2 text-center text-[10px]">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[10px]">
                             <div className="p-1.5 rounded bg-slate-900 border border-slate-800">
                               <span className="text-slate-400 block">Innovation</span>
                               <strong className="text-white">{sub.score.innovation}/25</strong>
@@ -756,7 +904,7 @@ export const StudentDashboard = () => {
 
                           {sub.score.feedback && (
                             <div className="text-[11px] text-slate-300 italic pt-1 border-t border-slate-800/80">
-                              "{sub.score.feedback}"
+                              &ldquo;{sub.score.feedback}&rdquo;
                             </div>
                           )}
                         </div>
@@ -805,10 +953,14 @@ export const StudentDashboard = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="student-team-name"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Squad / Team Name
             </label>
             <input
+              id="student-team-name"
               type="text"
               required
               value={newTeamName}
@@ -852,7 +1004,7 @@ export const StudentDashboard = () => {
       >
         <form onSubmit={handleProjectSubmit} className="space-y-4">
           <p className="text-xs text-slate-400 leading-relaxed">
-            Submit your squad's project deliverables for evaluation. Once submitted, organizers will review and score your project.
+            Submit your squad&apos;s project deliverables for evaluation. Once submitted, organizers will review and score your project.
           </p>
 
           {submitError && (
@@ -865,10 +1017,14 @@ export const StudentDashboard = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="sub-title"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Project Title
             </label>
             <input
+              id="sub-title"
               type="text"
               required
               value={submitForm.title}
@@ -879,10 +1035,14 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="sub-track"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Competition Track
             </label>
             <select
+              id="sub-track"
               value={submitForm.track}
               onChange={(e) => setSubmitForm({ ...submitForm, track: e.target.value })}
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
@@ -896,10 +1056,14 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="sub-github"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               GitHub Repository URL
             </label>
             <input
+              id="sub-github"
               type="url"
               required
               value={submitForm.githubUrl}
@@ -910,28 +1074,36 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="sub-demo"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Live Demo / Presentation URL (Optional)
             </label>
             <input
+              id="sub-demo"
               type="url"
               value={submitForm.demoUrl}
               onChange={(e) => setSubmitForm({ ...submitForm, demoUrl: e.target.value })}
-              placeholder="https://my-app.demo.com or YouTube video link"
+              placeholder="https://my-app.vercel.app"
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="sub-desc"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Project Description & Architecture Overview
             </label>
             <textarea
+              id="sub-desc"
               required
               rows={4}
               value={submitForm.description}
               onChange={(e) => setSubmitForm({ ...submitForm, description: e.target.value })}
-              placeholder="Describe the problem, technical stack, architecture, and key innovations implemented by your squad..."
+              placeholder="Describe the problem, technical stack, architecture, and key innovations..."
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors resize-none"
             />
           </div>
@@ -976,10 +1148,14 @@ export const StudentDashboard = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="edit-sub-title"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Project Title
             </label>
             <input
+              id="edit-sub-title"
               type="text"
               required
               value={editSubForm.title}
@@ -989,10 +1165,14 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="edit-sub-track"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Competition Track
             </label>
             <input
+              id="edit-sub-track"
               type="text"
               required
               value={editSubForm.track}
@@ -1002,10 +1182,14 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="edit-sub-github"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               GitHub Repository URL
             </label>
             <input
+              id="edit-sub-github"
               type="url"
               required
               value={editSubForm.githubUrl}
@@ -1015,10 +1199,14 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="edit-sub-demo"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Live Demo / Presentation URL
             </label>
             <input
+              id="edit-sub-demo"
               type="url"
               value={editSubForm.demoUrl}
               onChange={(e) => setEditSubForm({ ...editSubForm, demoUrl: e.target.value })}
@@ -1027,10 +1215,14 @@ export const StudentDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="edit-sub-desc"
+              className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Project Description
             </label>
             <textarea
+              id="edit-sub-desc"
               required
               rows={4}
               value={editSubForm.description}

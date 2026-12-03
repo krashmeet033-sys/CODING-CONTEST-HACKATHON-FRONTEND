@@ -16,7 +16,7 @@ export const Footer = () => {
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-              Professional Coding Contest and Hackathon Management System engineered for collegiate competition governance, dynamic team assembly, and rule enforcement.
+              Collegiate Coding Contest and Hackathon Management System engineered for competition governance, dynamic team assembly, project submissions, and structured judging.
             </p>
           </div>
 
@@ -34,6 +34,9 @@ export const Footer = () => {
               </li>
               <li>
                 <strong>Course:</strong> B.Tech Computer Science Engineering
+              </li>
+              <li>
+                <strong>University:</strong> ITM Skills University
               </li>
             </ul>
           </div>
@@ -69,8 +72,8 @@ export const Footer = () => {
           <p>
             © {new Date().getFullYear()} CodeArena • Coding Contest and Hackathon Management System.
           </p>
-          <p className="flex items-center gap-1.5 text-slate-400">
-            <span>Student & Organizer Portals • Integrated with REST Backend</span>
+          <p className="text-slate-400">
+            Student, Organizer & Admin Portals • REST API Architecture
           </p>
         </div>
       </div>
