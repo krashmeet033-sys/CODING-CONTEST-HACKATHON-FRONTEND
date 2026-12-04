@@ -18,6 +18,7 @@ import {
   GitBranch,
   Flame,
   FileCode,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -193,13 +194,18 @@ export const EventDetail = () => {
 
   if (error && !event) {
     return (
-      <div className="max-w-xl mx-auto my-16 px-4 text-center">
+      <div className="max-w-xl mx-auto my-16 px-4 text-center space-y-4">
         <Alert type="error" title="Event Unavailable" message={error} />
-        <Link to="/events" className="mt-4 inline-block">
-          <Button variant="outline" icon={ArrowLeft}>
-            Back to Contests
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Button variant="primary" icon={RefreshCw} onClick={fetchEventDetails}>
+            Retry
           </Button>
-        </Link>
+          <Link to="/events">
+            <Button variant="outline" icon={ArrowLeft}>
+              Back to Contests
+            </Button>
+          </Link>
+        </div>
       </div>
     );
   }

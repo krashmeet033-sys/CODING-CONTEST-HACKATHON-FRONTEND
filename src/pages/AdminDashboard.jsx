@@ -1,16 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ShieldCheck,
   Users,
-  Shield,
-  UserCheck,
-  AlertCircle,
-  Clock,
-  Sparkles,
   Search,
-  CheckCircle2,
-  Calendar,
-  Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -116,7 +108,13 @@ export const AdminDashboard = () => {
           title="Notice"
           message={error}
           onClose={() => setError('')}
-        />
+        >
+          <div className="mt-2">
+            <Button variant="outline" size="sm" icon={RefreshCw} onClick={fetchUsers}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
       )}
 
       {/* System Metrics */}
