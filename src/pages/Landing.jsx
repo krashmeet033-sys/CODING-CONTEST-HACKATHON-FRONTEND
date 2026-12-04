@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Shield,
   FileCode,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
@@ -35,64 +36,71 @@ export const Landing = () => {
     message: 'Probing backend API...',
   });
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [healthRes, eventsRes, statsRes] = await Promise.allSettled([
-          axiosClient.get('/health'),
-          axiosClient.get('/events'),
-          axiosClient.get('/events/stats'),
-        ]);
+  const fetchData = async () => {
+    try {
+      setLoadingEvents(true);
+      setBackendStatus((prev) => ({
+        ...prev,
+        checking: true,
+        message: 'Probing backend API...',
+      }));
 
-        if (eventsRes.status === 'fulfilled') {
-          setEvents(eventsRes.value.data?.events || []);
-        }
-        if (statsRes.status === 'fulfilled') {
-          setStats(statsRes.value.data?.stats || null);
-        }
+      const [healthRes, eventsRes, statsRes] = await Promise.allSettled([
+        axiosClient.get('/health'),
+        axiosClient.get('/events'),
+        axiosClient.get('/events/stats'),
+      ]);
 
-        if (healthRes.status === 'fulfilled' && healthRes.value.data?.database?.connected) {
-          setBackendStatus({
-            checking: false,
-            online: true,
-            dbConnected: true,
-            message: 'Backend API & MongoDB Atlas Connected',
-          });
-        } else if (eventsRes.status === 'fulfilled') {
-          setBackendStatus({
-            checking: false,
-            online: true,
-            dbConnected: true,
-            message: 'Connected to Live REST Backend',
-          });
-        } else {
-          const err =
-            healthRes.status === 'rejected'
-              ? healthRes.reason
-              : eventsRes.status === 'rejected'
-              ? eventsRes.reason
-              : null;
-          setBackendStatus({
-            checking: false,
-            online: !err?.isNetworkError,
-            dbConnected: false,
-            message:
-              err?.message ||
-              'Database connection unavailable. Please verify MongoDB Atlas connection.',
-          });
-        }
-      } catch (err) {
+      if (eventsRes.status === 'fulfilled') {
+        setEvents(eventsRes.value.data?.events || []);
+      }
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value.data?.stats || null);
+      }
+
+      if (healthRes.status === 'fulfilled' && healthRes.value.data?.database?.connected) {
         setBackendStatus({
           checking: false,
-          online: false,
-          dbConnected: false,
-          message: err.message || 'Backend service unavailable',
+          online: true,
+          dbConnected: true,
+          message: 'Backend API & MongoDB Atlas Connected',
         });
-      } finally {
-        setLoadingEvents(false);
+      } else if (eventsRes.status === 'fulfilled') {
+        setBackendStatus({
+          checking: false,
+          online: true,
+          dbConnected: true,
+          message: 'Connected to Live REST Backend',
+        });
+      } else {
+        const err =
+          healthRes.status === 'rejected'
+            ? healthRes.reason
+            : eventsRes.status === 'rejected'
+            ? eventsRes.reason
+            : null;
+        setBackendStatus({
+          checking: false,
+          online: !err?.isNetworkError,
+          dbConnected: false,
+          message:
+            err?.message ||
+            'Database connection unavailable. Please verify MongoDB Atlas connection.',
+        });
       }
-    };
+    } catch (err) {
+      setBackendStatus({
+        checking: false,
+        online: false,
+        dbConnected: false,
+        message: err.message || 'Backend service unavailable',
+      });
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
 
+  useEffect(() => {
     fetchData();
   }, []);
 
@@ -293,10 +301,17 @@ export const Landing = () => {
             Loading active competitions from backend...
           </div>
         ) : !backendStatus.dbConnected ? (
-          <div className="p-8 rounded-2xl bg-amber-950/20 border border-amber-800/50 text-center space-y-2">
+          <div className="p-8 rounded-2xl bg-amber-950/20 border border-amber-800/50 text-center space-y-3">
             <AlertTriangle className="w-7 h-7 text-amber-400 mx-auto" />
-            <p className="text-sm font-semibold text-amber-300">Database Connection Unavailable</p>
+            <p className="text-sm font-semibold text-amber-300">
+              {backendStatus.online ? 'Database Connection Unavailable' : 'Backend Server Unreachable'}
+            </p>
             <p className="text-xs text-slate-300 max-w-lg mx-auto">{backendStatus.message}</p>
+            <div className="pt-1">
+              <Button variant="outline" size="sm" icon={RefreshCw} onClick={fetchData}>
+                Retry Connection
+              </Button>
+            </div>
           </div>
         ) : events.length === 0 ? (
           <div className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 text-center">
