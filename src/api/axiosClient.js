@@ -35,7 +35,8 @@ const axiosClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  // Allow sufficient headroom for PaaS free-tier cold-start wakeups
+  timeout: 45000,
 });
 
 // Request interceptor: Attach JWT token if present
